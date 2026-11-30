@@ -41,3 +41,7 @@ Do not load everything blindly. Select the smallest set of relevant capabilities
 ./gradlew :app:lintDebug              # Android Lint (0 errors)
 ./gradlew :app:bundleRelease          # Release AAB bundle (R8 minified)
 ```
+
+## Project Hub handoffs
+
+For a meaningful cross-project handoff, follow [the shared Project Hub workflow](https://github.com/TimStebner/Tims-Lab-Project-Hub/blob/f0fa64708974e643ab31443ab0e5a39e91e12429/docs/agent-workflow.md). Keep this repository’s progress and session conventions intact; only committed and pushed root-level `PROGRESS.md` metadata is eligible for sync. Sessions without a pushed handoff are not captured automatically.
