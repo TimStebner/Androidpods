@@ -75,3 +75,9 @@ No root/Xposed, no Apple ID/iCloud, no Find My network reverse-engineering, no A
 ## Licensing (§25)
 
 Do not copy third-party GPL-licensed implementation code into this project without an explicit licensing decision. Review licenses before using external protocol-research source code.
+
+## Project Hub handoffs
+
+Follow the `project-hub` skill, section "When to record a session": session, tasks, `## Handoff` in `PROGRESS.md`, `ph session finish`.
+
+This repository is public: the handoff is the Hub session; never commit `PROGRESS.md`.

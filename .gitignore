@@ -20,3 +20,4 @@ keystore.properties
 signing.properties
 local-signing.properties
 graphify-out/
+/PROGRESS.md
