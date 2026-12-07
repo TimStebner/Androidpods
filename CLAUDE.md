@@ -80,4 +80,4 @@ Do not copy third-party GPL-licensed implementation code into this project witho
 
 Follow the `project-hub` skill, section "When to record a session": session, tasks, `## Handoff` in `PROGRESS.md`, `ph session finish`.
 
-This repository is public: the handoff is the Hub session; never commit `PROGRESS.md`.
+This repository is public: `PROGRESS.md` lives only in Project Hub and is never committed. Read it with `ph doc get <repoId>` and save the whole file with `ph doc save <repoId> --content-file <file|-> --rev <n>` (`repoId`: `ph context androidpods` → `latestHandoffs`). Wherever this file says `PROGRESS.md`, that Hub copy is meant; a `PROGRESS.md` left in the checkout is outdated. It replaces `ROADMAP.md` as the session handoff; `ROADMAP.md` stays the feature and architecture map.
