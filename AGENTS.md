@@ -12,7 +12,7 @@ Do not load everything blindly. Select the smallest set of relevant capabilities
 ## Quick Orientation
 
 - **Authoritative Spec**: [`PROJECT.md`](PROJECT.md) is the absolute source of truth (§31). Always follow its architectural and platform requirements.
-- **Living Session Handoff & Feature Map**: [`ROADMAP.md`](ROADMAP.md) tracks the latest progress, architecture map, and component overview.
+- **Feature Map**: [`ROADMAP.md`](ROADMAP.md) holds the architecture map, component overview and hardware status. The session handoff is the Hub `PROGRESS.md` (see "Project Hub handoffs").
 - **Agent Guidelines**: [`CLAUDE.md`](CLAUDE.md) contains detailed development rules, coding standards, and commands.
 
 ## Current Project State

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-**Read `ROADMAP.md` first, every session** — it is the living session-handoff doc ("overwrite next session, don't append") and has the actual current state: what's hardware-confirmed, what's mid-flight, what's explicitly out of scope right now. This file (`CLAUDE.md`) only covers the stable architectural rules that don't change session to session.
+**Read the Hub `PROGRESS.md` first, every session** (see "Project Hub handoffs" below): its `## Handoff` says what is next and what is mid-flight. `ROADMAP.md` is the feature and architecture map, including what is hardware-confirmed and out of scope. This file (`CLAUDE.md`) only covers the stable architectural rules that don't change session to session.
 
 The project has completed **Milestones 0–7**, fully hardware-validated on a physical **Pixel 9 Pro XL** (Android 17) paired with **AirPods 4**:
 - **M0–M2**: Rootless Classic L2CAP Socket (PSM `0x1001` via `HiddenApiBypass`), AAP protocol decoder, calibrated wear-state ear detection, battery levels (L/R/Case), capability resolver.
