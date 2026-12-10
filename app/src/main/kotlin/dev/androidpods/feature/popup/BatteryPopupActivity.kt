@@ -45,6 +45,7 @@ class BatteryPopupActivity : ComponentActivity() {
                 AirPodsBatteryPopupContent(
                     state = state,
                     blurEnabled = settings.popupBlurEnabled,
+                    autoDismissSeconds = settings.popupDurationSeconds,
                     dismissRequested = tappedOutside,
                     onDismiss = {
                         finish()

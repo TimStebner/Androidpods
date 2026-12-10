@@ -3,6 +3,7 @@ package dev.androidpods.core.data
 
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -36,6 +37,7 @@ class AppSettingsRepository(context: Context) {
             batteryChipEnabled = prefs[KEY_BATTERY_CHIP] ?: true,
             batteryPopupEnabled = prefs[KEY_BATTERY_POPUP] ?: true,
             popupBlurEnabled = prefs[KEY_POPUP_BLUR] ?: true,
+            popupDurationSeconds = popupDurationOrDefault(prefs[KEY_POPUP_DURATION]),
             protocolLoggingEnabled = prefs[KEY_PROTOCOL_LOGGING] ?: false,
         )
     }
@@ -88,6 +90,10 @@ class AppSettingsRepository(context: Context) {
         dataStore.edit { it[KEY_POPUP_BLUR] = enabled }
     }
 
+    suspend fun setPopupDuration(seconds: Int) {
+        dataStore.edit { it[KEY_POPUP_DURATION] = seconds }
+    }
+
     suspend fun setProtocolLogging(enabled: Boolean) {
         dataStore.edit { it[KEY_PROTOCOL_LOGGING] = enabled }
     }
@@ -105,6 +111,7 @@ class AppSettingsRepository(context: Context) {
         private val KEY_BATTERY_CHIP = booleanPreferencesKey("battery_chip")
         private val KEY_BATTERY_POPUP = booleanPreferencesKey("battery_popup")
         private val KEY_POPUP_BLUR = booleanPreferencesKey("popup_blur")
+        private val KEY_POPUP_DURATION = intPreferencesKey("popup_duration")
         private val KEY_PROTOCOL_LOGGING = booleanPreferencesKey("protocol_logging")
     }
 }

@@ -7,6 +7,7 @@ import dev.androidpods.core.airpods.BatteryState
 import dev.androidpods.core.bluetooth.AirPodsTransport
 import dev.androidpods.core.data.AirPodsState
 import dev.androidpods.core.data.AppSettings
+import dev.androidpods.core.data.popupDurationOrDefault
 import dev.androidpods.feature.notifications.showsConnectionBanner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,6 +23,15 @@ class AirPodsBatteryPopupTest {
         assertTrue(settings.popupBlurEnabled)
         assertTrue(settings.connectionBannerEnabled)
         assertTrue(settings.batteryNotificationEnabled)
+    }
+
+    @Test
+    fun `pop-up stays 8 seconds unless an offered duration is stored`() {
+        assertEquals(8, AppSettings().popupDurationSeconds)
+        assertEquals(30, popupDurationOrDefault(30))
+        assertEquals(8, popupDurationOrDefault(null))
+        // 0 would mean a pop-up that never closes by itself.
+        assertEquals(8, popupDurationOrDefault(0))
     }
 
     @Test

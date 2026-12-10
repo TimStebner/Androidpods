@@ -55,7 +55,7 @@ All while remaining a normal, **rootless Android application**.
 | Automatic ear detection | ✅ |
 | Auto-pause when removing an AirPod | ✅ |
 | Optional auto-resume | ✅ |
-| Material 3 Expressive battery pop-up, with optional background blur | ✅ |
+| Material 3 Expressive battery pop-up, with selectable duration and optional background blur | ✅ |
 | Battery home-screen widget | ✅ |
 | Battery notification | ✅ |
 | Connection notification | ✅ |

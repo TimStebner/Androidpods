@@ -127,7 +127,7 @@ dev.androidpods
 
 ### 3.6 UI-Schicht & Android-Integration (`dev.androidpods.feature.*`)
 - **[`AirPodsBatteryPopup.kt`](app/src/main/kotlin/dev/androidpods/feature/popup/AirPodsBatteryPopup.kt) & [`BatteryPopupActivity.kt`](app/src/main/kotlin/dev/androidpods/feature/popup/BatteryPopupActivity.kt):**  
-  Material 3 Expressive **AirPods Battery Pop-up** Bottom Card (Hintergrund-Unschärfe abschaltbar) mit Hero-Trio (`AirPodsExpressiveTrio`), Live-Akkustands-Pillars, Lade-Blitzen (`⚡`), Trageerkennungs-Indikatoren und 100% transparentem Hintergrund ohne künstliche Abdunklung. [`BatteryPopupObserver.kt`](app/src/main/kotlin/dev/androidpods/feature/popup/BatteryPopupObserver.kt) unterdrückt das Pop-up automatisch, wenn die App über `MainActivity.isForeground` aktiv ist.
+  Material 3 Expressive **AirPods Battery Pop-up** Bottom Card (Anzeigedauer 5–30 s wählbar, Hintergrund-Unschärfe abschaltbar) mit Hero-Trio (`AirPodsExpressiveTrio`, AirPods 4 und Case in 3D per AGSL-Raymarching in `core/designsystem/AirPodsShaders.kt`), Live-Akkustands-Pillars, Lade-Blitzen (`⚡`), Trageerkennungs-Indikatoren und 100% transparentem Hintergrund ohne künstliche Abdunklung. [`BatteryPopupObserver.kt`](app/src/main/kotlin/dev/androidpods/feature/popup/BatteryPopupObserver.kt) unterdrückt das Pop-up automatisch, wenn die App über `MainActivity.isForeground` aktiv ist.
 - **[`HomeScreen.kt`](app/src/main/kotlin/dev/androidpods/feature/home/HomeScreen.kt):**  
   Brand-Hero mit modellabhängiger Grafik, Live-Waveform-Equalizer, `UnifiedBatteryPillar`-Trio und `ConnectionBadge` (RenderNode Alpha).
 - **[`ControlsScreen.kt`](app/src/main/kotlin/dev/androidpods/feature/controls/ControlsScreen.kt):**  

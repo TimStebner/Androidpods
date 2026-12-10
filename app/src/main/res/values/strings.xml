@@ -148,6 +148,9 @@
     <string name="settings_notif_popup_desc">Show an expressive animated battery card when AirPods connect.</string>
     <string name="settings_notif_popup_blur_title">Pop-up Background Blur</string>
     <string name="settings_notif_popup_blur_desc">Make the pop-up see-through and blur what is behind it.</string>
+    <string name="settings_notif_popup_duration_title">Pop-up Duration</string>
+    <string name="settings_notif_popup_duration_desc">How long the pop-up stays before it closes by itself.</string>
+    <string name="settings_notif_popup_duration_value">%1$d s</string>
     <string name="settings_notif_popup_preview">Preview Pop-up</string>
     <string name="settings_notif_banner_title">Connection Banner</string>
     <string name="settings_notif_banner_desc">Show a heads-up notification when AirPods connect and the battery pop-up is not on screen.</string>

@@ -12,13 +12,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -44,6 +50,7 @@ import dev.androidpods.app.R
 import dev.androidpods.core.data.AppSettings
 import dev.androidpods.core.data.AppSettingsRepositoryProvider
 import dev.androidpods.core.data.DataStoreTierProbeCache
+import dev.androidpods.core.data.POPUP_DURATION_CHOICES
 import dev.androidpods.core.data.ThemeMode
 import dev.androidpods.core.designsystem.AndroidpodsTheme
 import dev.androidpods.core.designsystem.ExpressiveScreenHeader
@@ -88,6 +95,10 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
             scope.launch { settingsRepo.setPopupBlur(enabled) }
         },
+        onPopupDurationSelected = { seconds ->
+            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+            scope.launch { settingsRepo.setPopupDuration(seconds) }
+        },
         onPreviewPopup = {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             dev.androidpods.feature.popup.BatteryPopupActivity.start(context)
@@ -124,6 +135,7 @@ internal fun SettingsScreenContent(
     onDynamicColorChanged: (Boolean) -> Unit,
     onBatteryPopupChanged: (Boolean) -> Unit,
     onPopupBlurChanged: (Boolean) -> Unit,
+    onPopupDurationSelected: (Int) -> Unit,
     onPreviewPopup: () -> Unit,
     onConnectionBannerChanged: (Boolean) -> Unit,
     onBatteryNotificationChanged: (Boolean) -> Unit,
@@ -241,6 +253,10 @@ internal fun SettingsScreenContent(
                         subtitle = stringResource(R.string.settings_notif_popup_blur_desc),
                         checked = settings.popupBlurEnabled,
                         onCheckedChange = onPopupBlurChanged,
+                    )
+                    PopupDurationRow(
+                        selected = settings.popupDurationSeconds,
+                        onSelected = onPopupDurationSelected,
                     )
                 }
                 Row(
@@ -389,6 +405,43 @@ private fun ThemeOptionRow(
 }
 
 @Composable
+private fun PopupDurationRow(
+    selected: Int,
+    onSelected: (Int) -> Unit,
+) {
+    Column {
+        Text(
+            text = stringResource(R.string.settings_notif_popup_duration_title),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Text(
+            text = stringResource(R.string.settings_notif_popup_duration_desc),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+        Row(
+            modifier = Modifier.padding(top = 4.dp).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            POPUP_DURATION_CHOICES.forEach { seconds ->
+                FilterChip(
+                    selected = seconds == selected,
+                    onClick = { onSelected(seconds) },
+                    label = { Text(stringResource(R.string.settings_notif_popup_duration_value, seconds)) },
+                    // A check mark, so the choice doesn't rest on colour alone.
+                    leadingIcon = if (seconds == selected) {
+                        { Icon(Icons.Default.Check, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) }
+                    } else {
+                        null
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun SettingSwitchRow(
     title: String,
     subtitle: String,
@@ -429,6 +482,7 @@ private fun SettingsScreenPreview() {
             onDynamicColorChanged = {},
             onBatteryPopupChanged = {},
             onPopupBlurChanged = {},
+            onPopupDurationSelected = {},
             onPreviewPopup = {},
             onConnectionBannerChanged = {},
             onBatteryNotificationChanged = {},

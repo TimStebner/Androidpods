@@ -125,9 +125,9 @@ fun AirPodsBatteryPopupContent(
     // Mostly solid: small text must stay readable over any app behind the blur.
     val cardAlpha = if (blurred) 0.88f else 1f
 
-    // Auto-dismiss countdown
+    // Auto-dismiss countdown. Keyed on the value: after a cold start the setting arrives late.
     if (autoDismissSeconds > 0) {
-        LaunchedEffect(Unit) {
+        LaunchedEffect(autoDismissSeconds) {
             delay(autoDismissSeconds * 1000L)
             dismissWithAnimation()
         }
@@ -252,10 +252,6 @@ fun AirPodsBatteryPopupContent(
 
             // 3. Centerpiece Hero Trio (Left Pod, Case, Right Pod)
             AirPodsExpressiveTrio(
-                tint = MaterialTheme.colorScheme.primary,
-                accentTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                leftInEar = state.earDetection?.leftInEar,
-                rightInEar = state.earDetection?.rightInEar,
                 leftCharging = state.battery?.left?.status == BatteryChargeStatus.CHARGING,
                 rightCharging = state.battery?.right?.status == BatteryChargeStatus.CHARGING,
                 caseCharging = state.battery?.case?.status == BatteryChargeStatus.CHARGING,
