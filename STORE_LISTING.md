@@ -8,20 +8,46 @@
 
 ## Listing
 
-**App name:** Androidpods
+**App name:** AdaptPods
 
-**Short description:** A private, native Android companion for supported AirPods.
+**Short description:** Two worlds. One experience. Battery, widgets and controls for your earbuds.
 
 **Full description:**
 
-Androidpods brings battery status, ear detection, head gestures, widgets, notifications,
-motion visualization, and capability-aware controls to supported AirPods on Android.
+Two worlds. One experience.
 
-The app processes Bluetooth and motion data locally. It has no account, advertising,
-analytics, telemetry, or Internet permission. Hardware-specific write controls are shown only
-for models on which they have been physically validated.
+AdaptPods is an independent, open-source companion app that brings more of your wireless earbuds to Android. No root and no account needed.
 
-Androidpods is open source under GPL-3.0-or-later.
+BATTERY AT A GLANCE
+• Battery level for the left earbud, right earbud and charging case, with charging status
+• Home screen widget
+• Battery pop-up and notifications when your earbuds connect
+• Quick Settings tile
+
+CONTROLS
+• Pause playback when you take an earbud out and, if you like, resume when you put it back
+• Set press speed and press-and-hold duration
+• Nod to answer a call, shake your head to decline it
+• Watch your head motion live
+• Play a locating sound on the left, right or both earbuds
+
+MADE FOR ANDROID
+Material 3 Expressive design with light, dark and dynamic color themes.
+
+PRIVATE BY DESIGN
+No account, no ads, no analytics. The app has no internet permission, so your Bluetooth and motion data stay on your phone.
+
+COMPATIBILITY
+• Requires Android 16 or newer
+• Made to work with AirPods
+• Press settings, head gestures, motion view and locating sound: AirPods 4 (without ANC)
+• Other recognized AirPods models: battery status and ear detection, not yet tested on real hardware
+• Behavior can differ between phones and earbud firmware versions
+• Phone permission is only needed for answering and declining calls with head gestures
+
+Open source under GPL-3.0-or-later.
+
+AdaptPods is not affiliated with, endorsed by or sponsored by Apple Inc. or Google LLC. AirPods is a trademark of Apple Inc. Android is a trademark of Google LLC.
 
 **Privacy policy:** <https://github.com/TimStebner/Androidpods/blob/main/PRIVACY.md>
 
