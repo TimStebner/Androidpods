@@ -8,7 +8,11 @@ plugins {
 
 android {
     namespace = "dev.androidpods.app"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "dev.androidpods.app"
