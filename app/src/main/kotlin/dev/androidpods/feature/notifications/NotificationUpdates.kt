@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.androidpods.feature.notifications
 
+import android.app.KeyguardManager
 import android.content.Context
+import android.os.PowerManager
+import androidx.core.content.getSystemService
+import dev.androidpods.app.MainActivity
 import dev.androidpods.core.bluetooth.AirPodsTransport
 import dev.androidpods.core.data.AirPodsState
+import dev.androidpods.core.data.AppSettings
+import dev.androidpods.feature.popup.wantsBatteryPopup
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -48,6 +54,14 @@ fun refreshBatteryNotification(context: Context, state: AirPodsState) {
     }
 }
 
+// A locked or dark screen hides the battery pop-up, so the banner still covers that case.
+fun showsConnectionBanner(settings: AppSettings, appInForeground: Boolean, screenUnlocked: Boolean): Boolean =
+    settings.connectionBannerEnabled && !(wantsBatteryPopup(settings, appInForeground) && screenUnlocked)
+
+private fun Context.isScreenUnlocked(): Boolean =
+    getSystemService<PowerManager>()?.isInteractive == true &&
+        getSystemService<KeyguardManager>()?.isKeyguardLocked == false
+
 // PROJECT.md §19 "pop-up": distinctUntilChanged on just the connection field (not the whole
 // AirPodsState) so this fires once per transition into Connected, not on every battery/ear-
 // detection update while already connected.
@@ -58,8 +72,8 @@ fun observeConnectionNotifications(context: Context, states: Flow<AirPodsState>,
         .distinctUntilChanged()
         .filter { it == AirPodsTransport.ConnectionState.Connected }
         .onEach {
-            val isEnabled = dev.androidpods.core.data.AppSettingsRepositoryProvider.settings.value.connectionBannerEnabled
-            if (isEnabled) {
+            val settings = dev.androidpods.core.data.AppSettingsRepositoryProvider.settings.value
+            if (showsConnectionBanner(settings, MainActivity.isForeground, context.isScreenUnlocked())) {
                 postConnectionNotification(context)
             }
         }

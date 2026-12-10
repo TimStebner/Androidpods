@@ -148,7 +148,7 @@
     <string name="settings_notif_popup_desc">Show an expressive animated battery card when AirPods connect.</string>
     <string name="settings_notif_popup_preview">Preview Pop-up</string>
     <string name="settings_notif_banner_title">Connection Banner</string>
-    <string name="settings_notif_banner_desc">Show a heads-up notification when AirPods connect.</string>
+    <string name="settings_notif_banner_desc">Show a heads-up notification when AirPods connect and the battery pop-up is not on screen.</string>
     <string name="settings_notif_battery_title">Battery Status</string>
     <string name="settings_notif_battery_desc">Show persistent low-priority battery notification while connected.</string>
     <string name="settings_diagnostics_header">Diagnostics</string>

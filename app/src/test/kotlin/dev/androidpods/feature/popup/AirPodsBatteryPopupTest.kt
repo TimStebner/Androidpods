@@ -7,6 +7,7 @@ import dev.androidpods.core.airpods.BatteryState
 import dev.androidpods.core.bluetooth.AirPodsTransport
 import dev.androidpods.core.data.AirPodsState
 import dev.androidpods.core.data.AppSettings
+import dev.androidpods.feature.notifications.showsConnectionBanner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -20,6 +21,16 @@ class AirPodsBatteryPopupTest {
         assertTrue(settings.batteryPopupEnabled)
         assertTrue(settings.connectionBannerEnabled)
         assertTrue(settings.batteryNotificationEnabled)
+    }
+
+    @Test
+    fun `connection banner stays quiet only while the pop-up is on screen`() {
+        val both = AppSettings(batteryPopupEnabled = true, connectionBannerEnabled = true)
+        assertFalse(showsConnectionBanner(both, appInForeground = false, screenUnlocked = true))
+        assertTrue(showsConnectionBanner(both, appInForeground = true, screenUnlocked = true))
+        assertTrue(showsConnectionBanner(both, appInForeground = false, screenUnlocked = false))
+        assertTrue(showsConnectionBanner(both.copy(batteryPopupEnabled = false), appInForeground = false, screenUnlocked = true))
+        assertFalse(showsConnectionBanner(both.copy(connectionBannerEnabled = false), appInForeground = true, screenUnlocked = true))
     }
 
     @Test
