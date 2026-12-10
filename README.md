@@ -55,7 +55,7 @@ All while remaining a normal, **rootless Android application**.
 | Automatic ear detection | ✅ |
 | Auto-pause when removing an AirPod | ✅ |
 | Optional auto-resume | ✅ |
-| Material 3 Expressive battery pop-up | ✅ |
+| Material 3 Expressive battery pop-up, with optional background blur | ✅ |
 | Battery home-screen widget | ✅ |
 | Battery notification | ✅ |
 | Connection notification | ✅ |
@@ -150,7 +150,7 @@ Updates are driven by the same application state used by the main UI.
 
 Androidpods can show:
 
-- a low-priority AirPods battery notification
+- a low-priority AirPods battery notification (left, right and case as large values on Android 17+), with an optional battery chip in the status bar (Android Live Update)
 - an expressive connection notification when AirPods become available
 
 ### Quick Settings

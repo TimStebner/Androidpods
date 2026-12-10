@@ -20,6 +20,8 @@ data class AppSettings(
     val headGesturesEnabled: Boolean = true,
     val connectionBannerEnabled: Boolean = true,
     val batteryNotificationEnabled: Boolean = true,
+    val batteryChipEnabled: Boolean = true,
     val batteryPopupEnabled: Boolean = true,
+    val popupBlurEnabled: Boolean = true,
     val protocolLoggingEnabled: Boolean = false,
 )

@@ -1091,6 +1091,7 @@ Concretely required:
   decoding.
 - `BLUETOOTH_CONNECT` — device metadata and the Tier B L2CAP channel.
 - `POST_NOTIFICATIONS` — connection and battery notifications.
+- `POST_PROMOTED_NOTIFICATIONS` — optional status bar chip for the battery notification (Live Update).
 - Companion Device association — presence observation without polling.
 
 Media auto-pause uses `AudioManager.dispatchMediaKeyEvent()`, which requires no permission.

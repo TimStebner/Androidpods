@@ -76,9 +76,17 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
             scope.launch { settingsRepo.setBatteryNotification(enabled) }
         },
+        onBatteryChipChanged = { enabled ->
+            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+            scope.launch { settingsRepo.setBatteryChip(enabled) }
+        },
         onBatteryPopupChanged = { enabled ->
             haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
             scope.launch { settingsRepo.setBatteryPopupEnabled(enabled) }
+        },
+        onPopupBlurChanged = { enabled ->
+            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+            scope.launch { settingsRepo.setPopupBlur(enabled) }
         },
         onPreviewPopup = {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -115,9 +123,11 @@ internal fun SettingsScreenContent(
     onThemeModeSelected: (ThemeMode) -> Unit,
     onDynamicColorChanged: (Boolean) -> Unit,
     onBatteryPopupChanged: (Boolean) -> Unit,
+    onPopupBlurChanged: (Boolean) -> Unit,
     onPreviewPopup: () -> Unit,
     onConnectionBannerChanged: (Boolean) -> Unit,
     onBatteryNotificationChanged: (Boolean) -> Unit,
+    onBatteryChipChanged: (Boolean) -> Unit,
     onProtocolLoggingChanged: (Boolean) -> Unit,
     onResetProbeCache: () -> Unit,
     onPrivacyPolicyClick: () -> Unit,
@@ -225,6 +235,14 @@ internal fun SettingsScreenContent(
                     checked = settings.batteryPopupEnabled,
                     onCheckedChange = onBatteryPopupChanged,
                 )
+                if (settings.batteryPopupEnabled) {
+                    SettingSwitchRow(
+                        title = stringResource(R.string.settings_notif_popup_blur_title),
+                        subtitle = stringResource(R.string.settings_notif_popup_blur_desc),
+                        checked = settings.popupBlurEnabled,
+                        onCheckedChange = onPopupBlurChanged,
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
@@ -247,6 +265,15 @@ internal fun SettingsScreenContent(
                     checked = settings.batteryNotificationEnabled,
                     onCheckedChange = onBatteryNotificationChanged,
                 )
+                // The chip is the battery notification itself, so it needs that one.
+                if (settings.batteryNotificationEnabled) {
+                    SettingSwitchRow(
+                        title = stringResource(R.string.settings_notif_chip_title),
+                        subtitle = stringResource(R.string.settings_notif_chip_desc),
+                        checked = settings.batteryChipEnabled,
+                        onCheckedChange = onBatteryChipChanged,
+                    )
+                }
             }
         }
 
@@ -401,9 +428,11 @@ private fun SettingsScreenPreview() {
             onThemeModeSelected = {},
             onDynamicColorChanged = {},
             onBatteryPopupChanged = {},
+            onPopupBlurChanged = {},
             onPreviewPopup = {},
             onConnectionBannerChanged = {},
             onBatteryNotificationChanged = {},
+            onBatteryChipChanged = {},
             onProtocolLoggingChanged = {},
             onResetProbeCache = {},
             onPrivacyPolicyClick = {},

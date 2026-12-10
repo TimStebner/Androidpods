@@ -33,7 +33,9 @@ class AppSettingsRepository(context: Context) {
             headGesturesEnabled = prefs[KEY_HEAD_GESTURES] ?: true,
             connectionBannerEnabled = prefs[KEY_CONNECTION_BANNER] ?: true,
             batteryNotificationEnabled = prefs[KEY_BATTERY_NOTIFICATION] ?: true,
+            batteryChipEnabled = prefs[KEY_BATTERY_CHIP] ?: true,
             batteryPopupEnabled = prefs[KEY_BATTERY_POPUP] ?: true,
+            popupBlurEnabled = prefs[KEY_POPUP_BLUR] ?: true,
             protocolLoggingEnabled = prefs[KEY_PROTOCOL_LOGGING] ?: false,
         )
     }
@@ -74,8 +76,16 @@ class AppSettingsRepository(context: Context) {
         dataStore.edit { it[KEY_BATTERY_NOTIFICATION] = enabled }
     }
 
+    suspend fun setBatteryChip(enabled: Boolean) {
+        dataStore.edit { it[KEY_BATTERY_CHIP] = enabled }
+    }
+
     suspend fun setBatteryPopupEnabled(enabled: Boolean) {
         dataStore.edit { it[KEY_BATTERY_POPUP] = enabled }
+    }
+
+    suspend fun setPopupBlur(enabled: Boolean) {
+        dataStore.edit { it[KEY_POPUP_BLUR] = enabled }
     }
 
     suspend fun setProtocolLogging(enabled: Boolean) {
@@ -92,7 +102,9 @@ class AppSettingsRepository(context: Context) {
         private val KEY_HEAD_GESTURES = booleanPreferencesKey("head_gestures")
         private val KEY_CONNECTION_BANNER = booleanPreferencesKey("connection_banner")
         private val KEY_BATTERY_NOTIFICATION = booleanPreferencesKey("battery_notification")
+        private val KEY_BATTERY_CHIP = booleanPreferencesKey("battery_chip")
         private val KEY_BATTERY_POPUP = booleanPreferencesKey("battery_popup")
+        private val KEY_POPUP_BLUR = booleanPreferencesKey("popup_blur")
         private val KEY_PROTOCOL_LOGGING = booleanPreferencesKey("protocol_logging")
     }
 }

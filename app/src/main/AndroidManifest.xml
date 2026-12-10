@@ -11,6 +11,8 @@
          core.bluetooth.RequiredPermissions.hasNotificationPermission and
          feature.notifications. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Normal permission; lets the battery notification become a Live Update (status bar chip). -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <!-- Telephony permissions for Head Gesture call answering/declining (§33 Milestone 4). -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />

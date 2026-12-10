@@ -127,7 +127,7 @@ dev.androidpods
 
 ### 3.6 UI-Schicht & Android-Integration (`dev.androidpods.feature.*`)
 - **[`AirPodsBatteryPopup.kt`](app/src/main/kotlin/dev/androidpods/feature/popup/AirPodsBatteryPopup.kt) & [`BatteryPopupActivity.kt`](app/src/main/kotlin/dev/androidpods/feature/popup/BatteryPopupActivity.kt):**  
-  Material 3 Expressive **AirPods Battery Pop-up** Bottom Card mit Hero-Trio (`AirPodsExpressiveTrio`), Live-Akkustands-Pillars, Lade-Blitzen (`⚡`), Trageerkennungs-Indikatoren und 100% transparentem Hintergrund ohne künstliche Abdunklung. [`BatteryPopupObserver.kt`](app/src/main/kotlin/dev/androidpods/feature/popup/BatteryPopupObserver.kt) unterdrückt das Pop-up automatisch, wenn die App über `MainActivity.isForeground` aktiv ist.
+  Material 3 Expressive **AirPods Battery Pop-up** Bottom Card (Hintergrund-Unschärfe abschaltbar) mit Hero-Trio (`AirPodsExpressiveTrio`), Live-Akkustands-Pillars, Lade-Blitzen (`⚡`), Trageerkennungs-Indikatoren und 100% transparentem Hintergrund ohne künstliche Abdunklung. [`BatteryPopupObserver.kt`](app/src/main/kotlin/dev/androidpods/feature/popup/BatteryPopupObserver.kt) unterdrückt das Pop-up automatisch, wenn die App über `MainActivity.isForeground` aktiv ist.
 - **[`HomeScreen.kt`](app/src/main/kotlin/dev/androidpods/feature/home/HomeScreen.kt):**  
   Brand-Hero mit modellabhängiger Grafik, Live-Waveform-Equalizer, `UnifiedBatteryPillar`-Trio und `ConnectionBadge` (RenderNode Alpha).
 - **[`ControlsScreen.kt`](app/src/main/kotlin/dev/androidpods/feature/controls/ControlsScreen.kt):**  
@@ -139,7 +139,7 @@ dev.androidpods
 - **[`AppNavigation.kt`](app/src/main/kotlin/dev/androidpods/feature/navigation/AppNavigation.kt):**  
   Schwebende **Floating Navigation Pill** und ultra-flüssige, jank-freie Fade-Transitionen (`FastOutSlowInEasing`).
 - **[`Notifications`](app/src/main/kotlin/dev/androidpods/feature/notifications/):**  
-  Lautlose Akku-Benachrichtigung und Heads-Up-Verbindungsbanner mit `PendingIntent` zum direkten Zurückkehren in die App.
+  Lautlose Akku-Benachrichtigung (ab Android 17 Links, Rechts und Case als große Werte; abschaltbar als Live-Update mit Akku-Chip in der Statusleiste) und Heads-Up-Verbindungsbanner mit `PendingIntent` zum direkten Zurückkehren in die App.
 - **[`BatteryWidget.kt`](app/src/main/kotlin/dev/androidpods/feature/widgets/BatteryWidget.kt) & [`WidgetsScreen.kt`](app/src/main/kotlin/dev/androidpods/feature/widgets/WidgetsScreen.kt):**  
   Android Glance Home-Screen Widget (`android:exported="true"`, R8 Proguard keep rules) und In-App-Live-Vorschau.
 

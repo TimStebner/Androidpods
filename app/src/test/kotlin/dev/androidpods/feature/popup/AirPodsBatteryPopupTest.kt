@@ -19,6 +19,7 @@ class AirPodsBatteryPopupTest {
     fun `default app settings has battery popup enabled`() {
         val settings = AppSettings()
         assertTrue(settings.batteryPopupEnabled)
+        assertTrue(settings.popupBlurEnabled)
         assertTrue(settings.connectionBannerEnabled)
         assertTrue(settings.batteryNotificationEnabled)
     }

@@ -146,11 +146,15 @@
     <string name="settings_notifications_header">Notifications &amp; Experience</string>
     <string name="settings_notif_popup_title">Battery Pop-up on Connect</string>
     <string name="settings_notif_popup_desc">Show an expressive animated battery card when AirPods connect.</string>
+    <string name="settings_notif_popup_blur_title">Pop-up Background Blur</string>
+    <string name="settings_notif_popup_blur_desc">Make the pop-up see-through and blur what is behind it.</string>
     <string name="settings_notif_popup_preview">Preview Pop-up</string>
     <string name="settings_notif_banner_title">Connection Banner</string>
     <string name="settings_notif_banner_desc">Show a heads-up notification when AirPods connect and the battery pop-up is not on screen.</string>
     <string name="settings_notif_battery_title">Battery Status</string>
     <string name="settings_notif_battery_desc">Show persistent low-priority battery notification while connected.</string>
+    <string name="settings_notif_chip_title">Battery in Status Bar</string>
+    <string name="settings_notif_chip_desc">Show the weaker AirPod\'s level as a live chip in the status bar while connected.</string>
     <string name="settings_diagnostics_header">Diagnostics</string>
     <string name="settings_probe_cache_title">Tier B Probe Cache</string>
     <string name="settings_probe_cache_reset_done">Probe cache cleared. Will re-probe on next connect.</string>

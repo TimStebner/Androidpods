@@ -12,6 +12,7 @@ import dev.androidpods.core.data.AppSettings
 import dev.androidpods.feature.popup.wantsBatteryPopup
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
@@ -27,30 +28,28 @@ import kotlinx.coroutines.flow.onEach
 // BatteryNotificationContentTest's job, including the disconnect-cancels-the-notification case.
 fun observeBatteryNotifications(context: Context, states: Flow<AirPodsState>, scope: CoroutineScope) {
     ensureBatteryNotificationChannel(context)
-    states
-        .map { it.toBatteryNotificationUiState() }
+    // Settings are part of the stream, so a switch applies at once instead of at the next reading.
+    combine(
+        states.map { it.toBatteryNotificationUiState() },
+        dev.androidpods.core.data.AppSettingsRepositoryProvider.settings,
+    ) { uiState, settings ->
+        uiState.takeIf { settings.batteryNotificationEnabled } to settings.batteryChipEnabled
+    }
         .distinctUntilChanged()
-        .onEach { uiState ->
-            val isEnabled = dev.androidpods.core.data.AppSettingsRepositoryProvider.settings.value.batteryNotificationEnabled
-            if (isEnabled) {
-                updateBatteryNotification(context, uiState)
-            } else {
-                updateBatteryNotification(context, null)
-            }
-        }
+        .onEach { (uiState, chip) -> updateBatteryNotification(context, uiState, chip) }
         .launchIn(scope)
 }
 
-// The observer above only re-posts on a *state* change; the POST_NOTIFICATIONS grant that lands
-// after the user taps Allow isn't one (distinctUntilChanged already remembered the pre-grant
-// "cancelled" emission), so without this the notification would only appear at the next battery
+// The observer above only re-posts on a state or settings change; the POST_NOTIFICATIONS grant
+// that lands after the user taps Allow is neither (distinctUntilChanged already remembered the
+// pre-grant emission), so without this the notification would only appear at the next battery
 // reading, which can be minutes away. Called from HomeScreen's permission-result callback with
 // the state HomeScreen already has from its own collectAsState() -- keeps this file free of a
 // direct AirPodsRepositoryProvider read, matching observeBatteryNotifications' own shape.
 fun refreshBatteryNotification(context: Context, state: AirPodsState) {
-    val isEnabled = dev.androidpods.core.data.AppSettingsRepositoryProvider.settings.value.batteryNotificationEnabled
-    if (isEnabled) {
-        updateBatteryNotification(context, state.toBatteryNotificationUiState())
+    val settings = dev.androidpods.core.data.AppSettingsRepositoryProvider.settings.value
+    if (settings.batteryNotificationEnabled) {
+        updateBatteryNotification(context, state.toBatteryNotificationUiState(), settings.batteryChipEnabled)
     }
 }
 
