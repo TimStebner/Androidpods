@@ -7,6 +7,7 @@ import dev.androidpods.core.airpods.BatteryChargeStatus
 import dev.androidpods.core.airpods.BatteryComponentState
 import dev.androidpods.core.airpods.BatteryState
 import dev.androidpods.core.airpods.CapabilityResolver
+import dev.androidpods.core.airpods.EarDetectionState
 import dev.androidpods.core.airpods.HeadGesturesState
 import dev.androidpods.core.airpods.HoldDuration
 import dev.androidpods.core.airpods.PressSpeed
@@ -39,6 +40,8 @@ class AirPodsRepository(
                 _state.update {
                     if (connection !is AirPodsTransport.ConnectionState.Connected) {
                         motionStreamRequested = false
+                        primaryIsLeft = null
+                        lastEar = null
                         it.copy(
                             connection = connection,
                             motionStreamActive = false,
@@ -51,7 +54,16 @@ class AirPodsRepository(
             }
         }
         scope.launch {
-            session.events.collect { event -> _state.update { it.reduce(event) } }
+            session.events.collect { event ->
+                // A mirrored pair means the buds traded primary/secondary, not that they moved: keep
+                // the shown sides until the battery packet that names the new primary arrives.
+                val rolesTraded = event is AapEvent.EarDetection &&
+                    event.primaryInEar != event.secondaryInEar &&
+                    lastEar == AapEvent.EarDetection(event.secondaryInEar, event.primaryInEar)
+                if (event is AapEvent.EarDetection) lastEar = event
+                if (event is AapEvent.Battery) primaryIsLeft = event.primaryIsLeft
+                if (!rolesTraded) _state.update { it.reduce(event) }
+            }
         }
     }
 
@@ -160,9 +172,23 @@ class AirPodsRepository(
         return BatteryState(left = effectiveLeft, right = effectiveRight, case = effectiveCase)
     }
 
+    private var primaryIsLeft: Boolean? = null
+    private var lastEar: AapEvent.EarDetection? = null
+
+    private fun earDetectionBySide(): EarDetectionState? {
+        val ear = lastEar ?: return null
+        // Both buds alike: the sides don't matter, so an unknown primary is fine.
+        if (primaryIsLeft == null && ear.primaryInEar != ear.secondaryInEar) return null
+        return if (primaryIsLeft == false) {
+            EarDetectionState(leftInEar = ear.secondaryInEar, rightInEar = ear.primaryInEar)
+        } else {
+            EarDetectionState(leftInEar = ear.primaryInEar, rightInEar = ear.secondaryInEar)
+        }
+    }
+
     private fun AirPodsState.reduce(event: AapEvent): AirPodsState = when (event) {
-        is AapEvent.Battery -> copy(battery = mergeBatteryEvent(event))
-        is AapEvent.EarDetection -> copy(earDetection = event.state)
+        is AapEvent.Battery -> copy(battery = mergeBatteryEvent(event), earDetection = earDetectionBySide())
+        is AapEvent.EarDetection -> copy(earDetection = earDetectionBySide())
         is AapEvent.DeviceInfo -> copy(capabilities = CapabilityResolver.resolve(event.info.modelNumber))
         is AapEvent.StemConfig -> this
         is AapEvent.PressSpeedConfig -> copy(pressSpeed = event.speed)

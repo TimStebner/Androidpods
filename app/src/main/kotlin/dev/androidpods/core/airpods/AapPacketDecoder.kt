@@ -33,8 +33,9 @@ data class AirPodsInformation(
 )
 
 sealed interface AapEvent {
-    data class Battery(val state: BatteryState) : AapEvent
-    data class EarDetection(val state: EarDetectionState) : AapEvent
+    data class Battery(val state: BatteryState, val primaryIsLeft: Boolean) : AapEvent
+    // Primary/secondary bud, not left/right -- the repository maps them using Battery.primaryIsLeft.
+    data class EarDetection(val primaryInEar: Boolean, val secondaryInEar: Boolean) : AapEvent
     data class DeviceInfo(val info: AirPodsInformation) : AapEvent
     data class StemConfig(val isLeft: Boolean, val action: StemPressAndHoldAction) : AapEvent
     data class PressSpeedConfig(val speed: PressSpeed) : AapEvent
@@ -51,7 +52,7 @@ object AapPacketDecoder {
     private const val OPCODE_CONTROL = 0x09
     private const val OPCODE_HEADTRACKING = 0x17
     private const val OPCODE_INFORMATION = 0x1D
-    private const val COMPONENT_LEFT = 2 // In AAP: 0x02 = Left, 0x04 = Right, 0x08 = Case
+    private const val COMPONENT_LEFT = 4 // 0x02 = right, 0x04 = left, 0x08 = case
 
     fun decode(packet: ByteArray): AapEvent {
         if (packet.size < 6 ||
@@ -115,11 +116,13 @@ object AapPacketDecoder {
         val first = componentState(packet, componentIndex = 7, levelIndex = 9, statusIndex = 10)
         val second = componentState(packet, componentIndex = 12, levelIndex = 14, statusIndex = 15)
         val case = componentState(packet, componentIndex = 17, levelIndex = 19, statusIndex = 20)
-        val (left, right) = if (first.first == COMPONENT_LEFT) first to second else second to first
-        return AapEvent.Battery(BatteryState(left.second, right.second, case.second))
+        val primaryIsLeft = first.first == COMPONENT_LEFT
+        val (left, right) = if (primaryIsLeft) first to second else second to first
+        return AapEvent.Battery(BatteryState(left.second, right.second, case.second), primaryIsLeft)
     }
 
-    // Left/right are not fixed slots in the packet -- the component byte says which is which.
+    // Left/right are not fixed slots in the packet -- the component byte says which is which, and
+    // the bud listed first is the primary one.
     private fun componentState(
         packet: ByteArray,
         componentIndex: Int,
@@ -139,12 +142,8 @@ object AapPacketDecoder {
 
     private fun decodeEarDetection(packet: ByteArray): AapEvent {
         if (packet.size != 8) return AapEvent.Unrecognized
-        // Calibration pass confirmed against physical hardware (2026-08-17):
-        // Byte 6 = Right Earbud (0x00 In-Ear, 0x01 Out-of-Ear)
-        // Byte 7 = Left Earbud  (0x00 In-Ear, 0x01 Out-of-Ear)
-        val rightIn = packet[6].toInt() and 0xFF == 0
-        val leftIn = packet[7].toInt() and 0xFF == 0
-        return AapEvent.EarDetection(EarDetectionState(leftInEar = leftIn, rightInEar = rightIn))
+        // Byte 6 = primary, byte 7 = secondary bud; 0x00 in ear, 0x01 out, 0x02 in case.
+        return AapEvent.EarDetection(primaryInEar = packet[6].toInt() == 0, secondaryInEar = packet[7].toInt() == 0)
     }
 
     private fun decodeInformation(packet: ByteArray): AapEvent {

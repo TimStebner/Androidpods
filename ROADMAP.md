@@ -74,8 +74,8 @@ dev.androidpods
   - IMU-Sensorstrom-Aktivierung für H2 (`devmotion` Service `0x10` und `HostLibHID` Service `0x12` über Opcode `0x17`)
 - **[`AapPacketDecoder.kt`](app/src/main/kotlin/dev/androidpods/core/airpods/AapPacketDecoder.kt):**  
   Dekodiert eingehende AAP-Pakete:
-  - Opcode `0x04`: Akkustand (Left `0x02`, Right `0x04`, Case) & Ladezustand
-  - Opcode `0x06`: Trageerkennung (Byte 6 Right, Byte 7 Left)
+  - Opcode `0x04`: Akkustand (Right `0x02`, Left `0x04`, Case `0x08`) & Ladezustand; der zuerst gelistete AirPod ist der primäre
+  - Opcode `0x06`: Trageerkennung (Byte 6 primärer, Byte 7 sekundärer AirPod – nicht fest links/rechts; die Zuordnung macht das Repository)
   - Opcode `0x17`: 81-Byte 50Hz IMU-Sensor-Reports ($o_1, o_2, o_3$ an Offset 43, 45, 47 für Pitch, Yaw, Roll)
 - **[`CapabilityResolver.kt`](app/src/main/kotlin/dev/androidpods/core/airpods/CapabilityResolver.kt):**  
   Ermittelt anhand der Apple-Modellnummer (z. B. `A3050`/`A3053` für AirPods 4) die genauen Fähigkeiten (`AirPodsCapabilities`) nach dem Prinzip: *„UI renders capabilities. It does not infer them.“* (§9).

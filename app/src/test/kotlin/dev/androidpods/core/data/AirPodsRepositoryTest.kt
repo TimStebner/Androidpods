@@ -29,6 +29,15 @@ private fun loadFixturePacket(index: Int): ByteArray {
     return tokens.drop(3).map { it.toInt(16).toByte() }.toByteArray()
 }
 
+private fun hex(bytes: String) = bytes.split(" ").map { it.toInt(16).toByte() }.toByteArray()
+
+// Captured on AirPods 4 (2026-12-10); the first earbud entry is the primary bud (04 left, 02 right).
+private val LEFT_PRIMARY_BATTERY = hex("04 00 04 00 04 00 03 04 01 63 02 01 02 01 64 02 01 08 01 00 04 01")
+private val RIGHT_PRIMARY_BATTERY = hex("04 00 04 00 04 00 03 02 01 64 02 01 04 01 62 02 01 08 01 00 04 01")
+
+// 0 = in ear, 1 = out; the bytes are primary then secondary, not left then right.
+private fun ear(primary: Int, secondary: Int) = hex("04 00 04 00 06 00 0$primary 0$secondary")
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class AirPodsRepositoryTest {
     @Test
@@ -81,8 +90,8 @@ class AirPodsRepositoryTest {
         transport.emit(loadFixturePacket(21)) // BATTERY_INFO
 
         val battery = repository.state.value.battery
-        assertEquals(BatteryComponentState(96, BatteryChargeStatus.NOT_CHARGING), battery?.left)
-        assertEquals(BatteryComponentState(95, BatteryChargeStatus.NOT_CHARGING), battery?.right)
+        assertEquals(BatteryComponentState(95, BatteryChargeStatus.NOT_CHARGING), battery?.left)
+        assertEquals(BatteryComponentState(96, BatteryChargeStatus.NOT_CHARGING), battery?.right)
     }
 
     @Test
@@ -125,6 +134,43 @@ class AirPodsRepositoryTest {
         transport.emit(loadFixturePacket(27)) // EAR_DETECTION
 
         assertEquals(EarDetectionState(leftInEar = false, rightInEar = false), repository.state.value.earDetection)
+    }
+
+    @Test
+    fun `ear detection follows the primary bud through a role switch`() = runTest(UnconfinedTestDispatcher()) {
+        val transport = FakeAirPodsTransport()
+        val repository = AirPodsRepository(transport, backgroundScope, FakeTierProbeCache())
+        suspend fun emitAndExpect(packet: ByteArray, left: Boolean, right: Boolean) {
+            transport.emit(packet)
+            assertEquals(EarDetectionState(leftInEar = left, rightInEar = right), repository.state.value.earDetection)
+        }
+
+        transport.emit(LEFT_PRIMARY_BATTERY)
+        emitAndExpect(ear(0, 1), left = true, right = false) // only the left bud in
+        emitAndExpect(ear(0, 0), left = true, right = true)
+        emitAndExpect(ear(1, 0), left = false, right = true) // left, the primary, taken out
+        emitAndExpect(ear(0, 1), left = false, right = true) // buds trade roles, battery not here yet
+        emitAndExpect(RIGHT_PRIMARY_BATTERY, left = false, right = true)
+        emitAndExpect(ear(0, 1), left = false, right = true) // AirPods repeat the packet
+        emitAndExpect(ear(0, 0), left = true, right = true)
+        emitAndExpect(ear(1, 0), left = true, right = false) // right, now primary, taken out
+    }
+
+    @Test
+    fun `one-sided ear state waits until the primary bud is known, also after a reconnect`() = runTest(UnconfinedTestDispatcher()) {
+        val transport = FakeAirPodsTransport()
+        val repository = AirPodsRepository(transport, backgroundScope, FakeTierProbeCache())
+        repository.connect()
+
+        transport.emit(ear(0, 1))
+        assertEquals(null, repository.state.value.earDetection)
+        transport.emit(LEFT_PRIMARY_BATTERY)
+        assertEquals(EarDetectionState(leftInEar = true, rightInEar = false), repository.state.value.earDetection)
+
+        transport.disconnect()
+        repository.connect()
+        transport.emit(ear(0, 1))
+        assertEquals(null, repository.state.value.earDetection)
     }
 
     @Test

@@ -40,7 +40,7 @@ class AapSessionTest {
         job.cancel()
 
         assertEquals(
-            listOf(AapEvent.EarDetection(EarDetectionState(leftInEar = true, rightInEar = true))),
+            listOf(AapEvent.EarDetection(primaryInEar = true, secondaryInEar = true)),
             received,
         )
     }

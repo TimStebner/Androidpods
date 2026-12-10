@@ -23,8 +23,9 @@ class AapPacketDecoderTest {
 
         assertTrue(event is AapEvent.Battery)
         val battery = event as AapEvent.Battery
-        assertEquals(BatteryComponentState(96, BatteryChargeStatus.NOT_CHARGING), battery.state.left)
-        assertEquals(BatteryComponentState(95, BatteryChargeStatus.NOT_CHARGING), battery.state.right)
+        assertEquals(BatteryComponentState(95, BatteryChargeStatus.NOT_CHARGING), battery.state.left)
+        assertEquals(BatteryComponentState(96, BatteryChargeStatus.NOT_CHARGING), battery.state.right)
+        assertEquals(false, battery.primaryIsLeft)
         assertEquals(BatteryComponentState(0, BatteryChargeStatus.DISCONNECTED), battery.state.case)
     }
 
@@ -34,7 +35,19 @@ class AapPacketDecoderTest {
 
         assertTrue(event is AapEvent.EarDetection)
         val earDetection = event as AapEvent.EarDetection
-        assertEquals(EarDetectionState(leftInEar = false, rightInEar = false), earDetection.state)
+        assertEquals(AapEvent.EarDetection(primaryInEar = false, secondaryInEar = false), earDetection)
+    }
+
+    @Test
+    fun `the bud that charges alone in the case is component 0x04, the left one`() {
+        // Captured on AirPods 4 with only the LEFT bud in the open case.
+        val packet = "04 00 04 00 04 00 03 02 01 63 02 01 04 01 62 01 01 08 01 ff 04 01"
+            .split(" ").map { it.toInt(16).toByte() }.toByteArray()
+
+        val battery = AapPacketDecoder.decode(packet) as AapEvent.Battery
+
+        assertEquals(BatteryComponentState(98, BatteryChargeStatus.CHARGING), battery.state.left)
+        assertEquals(BatteryComponentState(99, BatteryChargeStatus.NOT_CHARGING), battery.state.right)
     }
 
     @Test
