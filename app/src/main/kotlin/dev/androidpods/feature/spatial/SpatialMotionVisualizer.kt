@@ -25,12 +25,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,13 +48,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import dev.androidpods.app.R
 import dev.androidpods.core.bluetooth.AirPodsTransport
 import dev.androidpods.core.data.AirPodsRepositoryProvider
+import dev.androidpods.core.data.AirPodsState
 import dev.androidpods.core.data.HeadOrientation
 import dev.androidpods.core.gestures.HeadGesture
 import dev.androidpods.core.gestures.HeadGestureDetector
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -62,9 +70,7 @@ fun SpatialMotionCard(
     modifier: Modifier = Modifier,
 ) {
     val streamStateFlow = remember {
-        AirPodsRepositoryProvider.state
-            .map { (it.connection is AirPodsTransport.ConnectionState.Connected) to it.motionStreamActive }
-            .distinctUntilChanged()
+        AirPodsRepositoryProvider.state.streamStatusFlow()
     }
     val streamState by streamStateFlow.collectAsStateWithLifecycle(
         initialValue = false to false,
@@ -75,19 +81,11 @@ fun SpatialMotionCard(
     val haptic = LocalHapticFeedback.current
 
     // Auto-stop stream reliably on repository process-scope when leaving composable or backgrounding activity
-    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
-                AirPodsRepositoryProvider.current?.requestStopMotionStream()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
+    SpatialMotionStreamLifecycleEffect(
+        onRequestStopMotionStream = {
             AirPodsRepositoryProvider.current?.requestStopMotionStream()
-        }
-    }
+        },
+    )
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -165,27 +163,116 @@ fun SpatialMotionCard(
     }
 }
 
+internal fun Flow<AirPodsState>.streamStatusFlow(): Flow<Pair<Boolean, Boolean>> =
+    map { (it.connection is AirPodsTransport.ConnectionState.Connected) to it.motionStreamActive }
+        .distinctUntilChanged()
+
+internal fun Flow<AirPodsState>.headOrientationFlow(): Flow<HeadOrientation?> =
+    map { it.headOrientation }
+        .distinctUntilChanged()
+
 @Composable
-private fun ActiveMotionVisualizer() {
-    val orientationState = remember {
-        AirPodsRepositoryProvider.state.map { it.headOrientation }
-    }.collectAsStateWithLifecycle(initialValue = null)
+internal fun SpatialMotionStreamLifecycleEffect(
+    onRequestStopMotionStream: () -> Unit,
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val currentOnStop by rememberUpdatedState(onRequestStopMotionStream)
 
-    val haptic = LocalHapticFeedback.current
-    val detector = remember { HeadGestureDetector(pitchNodThreshold = 15f, yawShakeThreshold = 20f) }
-    var detectedGesture by remember { mutableStateOf(HeadGesture.NONE) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                currentOnStop()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            currentOnStop()
+        }
+    }
+}
 
-    val currentOrientation = orientationState.value
+@Stable
+internal class SpatialMotionVisualizerState(
+    val orientationState: State<HeadOrientation?>,
+    val detectedGestureState: State<HeadGesture>,
+)
 
-    LaunchedEffect(currentOrientation) {
-        if (currentOrientation != null) {
-            val gesture = detector.onSample(currentOrientation.pitch, currentOrientation.yaw)
-            if (gesture != HeadGesture.NONE) {
-                detectedGesture = gesture
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+@Composable
+internal fun rememberSpatialMotionVisualizerState(
+    orientationFlow: Flow<HeadOrientation?>,
+    detector: HeadGestureDetector = remember {
+        HeadGestureDetector(pitchNodThreshold = 15f, yawShakeThreshold = 20f)
+    },
+    onGestureDetected: (HeadGesture) -> Unit = {},
+    nowMs: () -> Long = System::currentTimeMillis,
+): SpatialMotionVisualizerState {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val orientationState = remember { mutableStateOf<HeadOrientation?>(null) }
+    val detectedGestureState = remember { mutableStateOf(HeadGesture.NONE) }
+    val currentOnGestureDetected by rememberUpdatedState(onGestureDetected)
+    val currentNowMs by rememberUpdatedState(nowMs)
+
+    LaunchedEffect(orientationFlow, lifecycleOwner, detector) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            orientationFlow.collect { orientation ->
+                orientationState.value = orientation
+                if (orientation != null) {
+                    val gesture = detector.onSample(
+                        pitch = orientation.pitch,
+                        yaw = orientation.yaw,
+                        nowMs = currentNowMs(),
+                    )
+                    if (gesture != HeadGesture.NONE) {
+                        detectedGestureState.value = gesture
+                        currentOnGestureDetected(gesture)
+                    }
+                } else {
+                    detector.reset()
+                }
             }
         }
     }
+
+    return remember(orientationState, detectedGestureState) {
+        SpatialMotionVisualizerState(
+            orientationState = orientationState,
+            detectedGestureState = detectedGestureState,
+        )
+    }
+}
+
+internal enum class OrientationAxis {
+    PITCH,
+    YAW,
+    ROLL,
+}
+
+internal fun formatOrientationAxis(
+    orientation: HeadOrientation?,
+    axis: OrientationAxis,
+): String {
+    if (orientation == null) return "--"
+    val value = when (axis) {
+        OrientationAxis.PITCH -> orientation.pitch
+        OrientationAxis.YAW -> orientation.yaw
+        OrientationAxis.ROLL -> orientation.roll
+    }
+    return "%.1f°".format(value)
+}
+
+@Composable
+private fun ActiveMotionVisualizer(
+    stateFlow: Flow<AirPodsState> = AirPodsRepositoryProvider.state,
+) {
+    val orientationFlow = remember(stateFlow) { stateFlow.headOrientationFlow() }
+    val haptic = LocalHapticFeedback.current
+    val visualizerState = rememberSpatialMotionVisualizerState(
+        orientationFlow = orientationFlow,
+        onGestureDetected = {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        },
+    )
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // 3D Head Visualizer Canvas (Zero Allocation & Deferred graphicsLayer State Reads)
@@ -198,33 +285,17 @@ private fun ActiveMotionVisualizer() {
             contentAlignment = Alignment.Center,
         ) {
             HeadOrientation3DView(
-                orientationState = orientationState,
+                orientationState = visualizerState.orientationState,
                 modifier = Modifier.size(160.dp),
             )
 
             // Detected Gesture Badge
-            androidx.compose.animation.AnimatedVisibility(
-                visible = detectedGesture != HeadGesture.NONE,
+            DetectedGestureBadge(
+                gestureState = visualizerState.detectedGestureState,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 12.dp),
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary,
-                ) {
-                    Text(
-                        text = when (detectedGesture) {
-                            HeadGesture.NOD -> stringResource(R.string.spatial_nod_detected)
-                            HeadGesture.SHAKE -> stringResource(R.string.spatial_shake_detected)
-                            HeadGesture.NONE -> ""
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                    )
-                }
-            }
+            )
         }
 
         // Telemetry Readings (Pitch, Yaw, Roll)
@@ -234,18 +305,49 @@ private fun ActiveMotionVisualizer() {
         ) {
             OrientationPill(
                 label = stringResource(R.string.spatial_pitch),
-                value = if (currentOrientation != null) "%.1f°".format(currentOrientation.pitch) else "--",
+                orientationState = visualizerState.orientationState,
+                axis = OrientationAxis.PITCH,
                 modifier = Modifier.weight(1f),
             )
             OrientationPill(
                 label = stringResource(R.string.spatial_yaw),
-                value = if (currentOrientation != null) "%.1f°".format(currentOrientation.yaw) else "--",
+                orientationState = visualizerState.orientationState,
+                axis = OrientationAxis.YAW,
                 modifier = Modifier.weight(1f),
             )
             OrientationPill(
                 label = stringResource(R.string.spatial_roll),
-                value = if (currentOrientation != null) "%.1f°".format(currentOrientation.roll) else "--",
+                orientationState = visualizerState.orientationState,
+                axis = OrientationAxis.ROLL,
                 modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetectedGestureBadge(
+    gestureState: State<HeadGesture>,
+    modifier: Modifier = Modifier,
+) {
+    val detectedGesture = gestureState.value
+    AnimatedVisibility(
+        visible = detectedGesture != HeadGesture.NONE,
+        modifier = modifier,
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primary,
+        ) {
+            Text(
+                text = when (detectedGesture) {
+                    HeadGesture.NOD -> stringResource(R.string.spatial_nod_detected)
+                    HeadGesture.SHAKE -> stringResource(R.string.spatial_shake_detected)
+                    HeadGesture.NONE -> ""
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
             )
         }
     }
@@ -316,7 +418,8 @@ private fun HeadOrientation3DView(
 @Composable
 private fun OrientationPill(
     label: String,
-    value: String,
+    orientationState: State<HeadOrientation?>,
+    axis: OrientationAxis,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -333,12 +436,26 @@ private fun OrientationPill(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
+            OrientationValueText(
+                orientationState = orientationState,
+                axis = axis,
             )
         }
     }
+}
+
+@Composable
+private fun OrientationValueText(
+    orientationState: State<HeadOrientation?>,
+    axis: OrientationAxis,
+) {
+    val formattedValue by remember(orientationState, axis) {
+        derivedStateOf { formatOrientationAxis(orientationState.value, axis) }
+    }
+    Text(
+        text = formattedValue,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
 }
