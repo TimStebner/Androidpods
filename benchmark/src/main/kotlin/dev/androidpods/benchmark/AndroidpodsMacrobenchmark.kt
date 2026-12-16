@@ -3,9 +3,12 @@ package dev.androidpods.benchmark
 
 import android.bluetooth.BluetoothManager
 import android.content.Intent
+import android.hardware.display.DisplayManager
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
+import android.view.Display
 import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.FrameTimingMetric
 import androidx.benchmark.macro.StartupMode
@@ -127,6 +130,292 @@ class AndroidpodsMacrobenchmark {
         device.clickDestination("Controls")
     }
 
+    @Test
+    fun scenarioARapidHomeSettingsSwitchFirstVisit() {
+        runScenarioARapidHomeSettingsSwitch(
+            startupMode = StartupMode.COLD,
+            visitType = VISIT_FIRST,
+            iterations = FIRST_VISIT_ITERATIONS,
+            warmUpBeforeRun = false,
+        )
+    }
+
+    @Test
+    fun scenarioARapidHomeSettingsSwitchWarmed() {
+        runScenarioARapidHomeSettingsSwitch(
+            startupMode = StartupMode.WARM,
+            visitType = VISIT_WARMED,
+            iterations = WARMED_VISIT_ITERATIONS,
+            warmUpBeforeRun = true,
+        )
+    }
+
+    @Test
+    fun scenarioBImmediateSettingsScrollFirstVisit() {
+        runScenarioBImmediateSettingsScroll(
+            startupMode = StartupMode.COLD,
+            visitType = VISIT_FIRST,
+            iterations = FIRST_VISIT_ITERATIONS,
+            warmUpBeforeRun = false,
+        )
+    }
+
+    @Test
+    fun scenarioBImmediateSettingsScrollWarmed() {
+        runScenarioBImmediateSettingsScroll(
+            startupMode = StartupMode.WARM,
+            visitType = VISIT_WARMED,
+            iterations = WARMED_VISIT_ITERATIONS,
+            warmUpBeforeRun = true,
+        )
+    }
+
+    @Test
+    fun scenarioCDelayedSettingsScrollFirstVisit() {
+        runScenarioCDelayedSettingsScroll(
+            startupMode = StartupMode.COLD,
+            visitType = VISIT_FIRST,
+            iterations = FIRST_VISIT_ITERATIONS,
+            warmUpBeforeRun = false,
+        )
+    }
+
+    @Test
+    fun scenarioCDelayedSettingsScrollWarmed() {
+        runScenarioCDelayedSettingsScroll(
+            startupMode = StartupMode.WARM,
+            visitType = VISIT_WARMED,
+            iterations = WARMED_VISIT_ITERATIONS,
+            warmUpBeforeRun = true,
+        )
+    }
+
+    private fun runScenarioARapidHomeSettingsSwitch(
+        startupMode: StartupMode,
+        visitType: String,
+        iterations: Int,
+        warmUpBeforeRun: Boolean,
+    ) {
+        val compilationMode = SETTINGS_BENCHMARK_COMPILATION_MODE
+        logRunMetadata(
+            scenario = SCENARIO_A_NAME,
+            visitType = visitType,
+            startupMode = startupMode,
+            compilationMode = compilationMode,
+            settleDelayMs = 0L,
+            scrollSpec = null,
+        )
+        if (warmUpBeforeRun) {
+            warmUpHomeSettingsScroll(settingsScrollSpec())
+        }
+        macrobenchmarkRule.measureRepeated(
+            packageName = PACKAGE_NAME,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = compilationMode,
+            iterations = iterations,
+            startupMode = startupMode,
+            setupBlock = {
+                pressHome()
+                launchApp()
+                ensureOnHome()
+            },
+        ) {
+            // Home -> Settings -> Home -> Settings without waitForIdle() between taps.
+            device.tapDestinationWithoutIdle(DESTINATION_SETTINGS)
+            device.tapDestinationWithoutIdle(DESTINATION_HOME)
+            device.tapDestinationWithoutIdle(DESTINATION_SETTINGS)
+            SystemClock.sleep(POST_GESTURE_CAPTURE_WINDOW_MS)
+        }
+    }
+
+    private fun runScenarioBImmediateSettingsScroll(
+        startupMode: StartupMode,
+        visitType: String,
+        iterations: Int,
+        warmUpBeforeRun: Boolean,
+    ) {
+        val compilationMode = SETTINGS_BENCHMARK_COMPILATION_MODE
+        val scrollSpec = settingsScrollSpec()
+        logRunMetadata(
+            scenario = SCENARIO_B_NAME,
+            visitType = visitType,
+            startupMode = startupMode,
+            compilationMode = compilationMode,
+            settleDelayMs = 0L,
+            scrollSpec = scrollSpec,
+        )
+        if (warmUpBeforeRun) {
+            warmUpHomeSettingsScroll(scrollSpec)
+        }
+        macrobenchmarkRule.measureRepeated(
+            packageName = PACKAGE_NAME,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = compilationMode,
+            iterations = iterations,
+            startupMode = startupMode,
+            setupBlock = {
+                pressHome()
+                launchApp()
+                ensureOnHome()
+            },
+        ) {
+            // Zero delay and no waitForIdle() between tapping Settings and scrolling.
+            device.tapDestinationWithoutIdle(DESTINATION_SETTINGS)
+            performSettingsScroll(scrollSpec)
+            SystemClock.sleep(POST_GESTURE_CAPTURE_WINDOW_MS)
+        }
+    }
+
+    private fun runScenarioCDelayedSettingsScroll(
+        startupMode: StartupMode,
+        visitType: String,
+        iterations: Int,
+        warmUpBeforeRun: Boolean,
+    ) {
+        val compilationMode = SETTINGS_BENCHMARK_COMPILATION_MODE
+        val scrollSpec = settingsScrollSpec()
+        logRunMetadata(
+            scenario = SCENARIO_C_NAME,
+            visitType = visitType,
+            startupMode = startupMode,
+            compilationMode = compilationMode,
+            settleDelayMs = SETTINGS_SETTLE_DELAY_MS,
+            scrollSpec = scrollSpec,
+        )
+        if (warmUpBeforeRun) {
+            warmUpHomeSettingsScroll(scrollSpec)
+        }
+        macrobenchmarkRule.measureRepeated(
+            packageName = PACKAGE_NAME,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = compilationMode,
+            iterations = iterations,
+            startupMode = startupMode,
+            setupBlock = {
+                pressHome()
+                launchApp()
+                ensureOnHome()
+                device.tapDestinationWithoutIdle(DESTINATION_SETTINGS)
+                requireNotNull(device.waitForAppObject(By.text(SETTINGS_SCREEN_TEXT))) {
+                    "Settings destination did not appear during setup"
+                }
+                SystemClock.sleep(SETTINGS_SETTLE_DELAY_MS)
+            },
+        ) {
+            performSettingsScroll(scrollSpec)
+            SystemClock.sleep(POST_GESTURE_CAPTURE_WINDOW_MS)
+        }
+    }
+
+    private fun warmUpHomeSettingsScroll(scrollSpec: SettingsScrollSpec) {
+        launchApp()
+        ensureOnHome()
+        repeat(SETTINGS_WARM_UP_CYCLES) {
+            device.navigateTo(DESTINATION_SETTINGS, SETTINGS_SCREEN_TEXT, HOME_SCREEN_TEXT)
+            performSettingsScroll(scrollSpec)
+            device.navigateTo(DESTINATION_HOME, HOME_SCREEN_TEXT, SETTINGS_SCREEN_TEXT)
+        }
+    }
+
+    private fun ensureOnHome() {
+        if (device.findObject(By.text(HOME_SCREEN_TEXT).pkg(PACKAGE_NAME)) != null) return
+        device.clickDestination(DESTINATION_HOME)
+        requireNotNull(device.waitForAppObject(By.text(HOME_SCREEN_TEXT))) {
+            "Home destination did not appear during setup"
+        }
+    }
+
+    private fun settingsScrollSpec(): SettingsScrollSpec {
+        val width = device.displayWidth
+        val height = device.displayHeight
+        val x = (width * SCROLL_START_X_FRACTION).toInt()
+        return SettingsScrollSpec(
+            startX = x,
+            startY = (height * SCROLL_START_Y_FRACTION).toInt(),
+            endX = x,
+            endY = (height * SCROLL_END_Y_FRACTION).toInt(),
+            steps = SETTINGS_SCROLL_SWIPE_STEPS,
+            displayWidth = width,
+            displayHeight = height,
+        )
+    }
+
+    private fun performSettingsScroll(spec: SettingsScrollSpec) {
+        device.swipe(spec.startX, spec.startY, spec.endX, spec.endY, spec.steps)
+    }
+
+    private fun logRunMetadata(
+        scenario: String,
+        visitType: String,
+        startupMode: StartupMode,
+        compilationMode: CompilationMode,
+        settleDelayMs: Long,
+        scrollSpec: SettingsScrollSpec?,
+    ) {
+        val metadata = collectRunMetadata(
+            scenario = scenario,
+            visitType = visitType,
+            startupMode = startupMode,
+            compilationMode = compilationMode,
+            settleDelayMs = settleDelayMs,
+            scrollSpec = scrollSpec,
+        )
+        Log.i(BENCHMARK_TAG, "benchmarkMetadata $metadata")
+    }
+
+    private fun collectRunMetadata(
+        scenario: String,
+        visitType: String,
+        startupMode: StartupMode,
+        compilationMode: CompilationMode,
+        settleDelayMs: Long,
+        scrollSpec: SettingsScrollSpec?,
+    ): BenchmarkRunMetadata {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val refreshRateHz = context.getSystemService(DisplayManager::class.java)
+            ?.getDisplay(Display.DEFAULT_DISPLAY)
+            ?.refreshRate
+            ?: -1f
+        return BenchmarkRunMetadata(
+            scenario = scenario,
+            visitType = visitType,
+            startupMode = startupMode.name,
+            compilationMode = compilationMode.toString(),
+            buildType = BENCHMARK_BUILD_TYPE,
+            deviceKind = detectDeviceKind(),
+            manufacturer = Build.MANUFACTURER,
+            model = Build.MODEL,
+            device = Build.DEVICE,
+            androidRelease = Build.VERSION.RELEASE,
+            sdkInt = Build.VERSION.SDK_INT,
+            buildId = Build.ID,
+            fingerprint = Build.FINGERPRINT,
+            displayRefreshRateHz = refreshRateHz,
+            settleDelayMs = settleDelayMs,
+            scrollSpec = scrollSpec?.toString() ?: "n/a",
+        )
+    }
+
+    private fun detectDeviceKind(): String {
+        val fingerprint = Build.FINGERPRINT.lowercase()
+        val model = Build.MODEL.lowercase()
+        val hardware = Build.HARDWARE.lowercase()
+        val product = Build.PRODUCT.lowercase()
+        val isEmulator = fingerprint.startsWith("generic") ||
+            fingerprint.startsWith("unknown") ||
+            "emulator" in model ||
+            "android sdk built for" in model ||
+            "goldfish" in hardware ||
+            "ranchu" in hardware ||
+            "cutf" in hardware ||
+            "sdk_gphone" in product ||
+            "emulator" in product
+        if (isEmulator) return "emulator"
+        val isPixel = Build.MANUFACTURER.equals("Google", ignoreCase = true) &&
+            ("pixel" in model || Build.BRAND.equals("google", ignoreCase = true))
+        return if (isPixel) "physical_pixel" else "physical_other"
+    }
+
     private fun warmUpNavigation() = repeat(5) {
         launchApp()
         navigateTopLevelDestinations()
@@ -214,6 +503,21 @@ class AndroidpodsMacrobenchmark {
         error("Navigation target stayed stale: $description")
     }
 
+    private fun UiDevice.tapDestinationWithoutIdle(description: String) {
+        repeat(2) {
+            val destination = requireNotNull(waitFor(description)) {
+                "Missing navigation target: $description"
+            }
+            try {
+                destination.click()
+                return
+            } catch (_: StaleObjectException) {
+                // Re-query if the pill item or window updates between lookup and tap.
+            }
+        }
+        error("Navigation target stayed stale: $description")
+    }
+
     private fun UiDevice.navigateTo(
         description: String,
         expectedScreenText: String,
@@ -279,10 +583,28 @@ class AndroidpodsMacrobenchmark {
     private companion object {
         const val PACKAGE_NAME = "dev.androidpods.app"
         const val BENCHMARK_TAG = "AndroidpodsBenchmark"
+        const val BENCHMARK_BUILD_TYPE = "benchmark"
         const val UI_TIMEOUT_MS = 5_000L
         const val MEMORY_WARM_UP_CYCLES = 20
         const val MEMORY_MEASUREMENT_CYCLES = 20
         const val MEMORY_SETTLE_MS = 1_000L
+        const val FIRST_VISIT_ITERATIONS = 10
+        const val WARMED_VISIT_ITERATIONS = 20
+        const val SETTINGS_WARM_UP_CYCLES = 5
+        const val SETTINGS_SETTLE_DELAY_MS = 2_500L
+        const val POST_GESTURE_CAPTURE_WINDOW_MS = 500L
+        const val SCROLL_START_X_FRACTION = 0.50f
+        const val SCROLL_START_Y_FRACTION = 0.72f
+        const val SCROLL_END_Y_FRACTION = 0.22f
+        const val SETTINGS_SCROLL_SWIPE_STEPS = 24
+        const val DESTINATION_HOME = "Home"
+        const val DESTINATION_SETTINGS = "Settings"
+        const val SCENARIO_A_NAME = "scenario_a_rapid_home_settings_switch"
+        const val SCENARIO_B_NAME = "scenario_b_immediate_settings_scroll"
+        const val SCENARIO_C_NAME = "scenario_c_delayed_settings_scroll"
+        const val VISIT_FIRST = "first_visit"
+        const val VISIT_WARMED = "warmed_visit"
+        val SETTINGS_BENCHMARK_COMPILATION_MODE: CompilationMode = CompilationMode.Partial()
         const val HOME_SCREEN_TEXT = "Androidpods"
         const val CONTROLS_SCREEN_TEXT = "Custom Gestures & Audio Tuning"
         const val WIDGETS_SCREEN_TEXT = "Home Screen Battery Glance"
@@ -307,4 +629,33 @@ private data class MemorySnapshot(
     val graphicsKb: Long,
     val privateOtherKb: Long,
     val systemKb: Long,
+)
+
+private data class SettingsScrollSpec(
+    val startX: Int,
+    val startY: Int,
+    val endX: Int,
+    val endY: Int,
+    val steps: Int,
+    val displayWidth: Int,
+    val displayHeight: Int,
+)
+
+private data class BenchmarkRunMetadata(
+    val scenario: String,
+    val visitType: String,
+    val startupMode: String,
+    val compilationMode: String,
+    val buildType: String,
+    val deviceKind: String,
+    val manufacturer: String,
+    val model: String,
+    val device: String,
+    val androidRelease: String,
+    val sdkInt: Int,
+    val buildId: String,
+    val fingerprint: String,
+    val displayRefreshRateHz: Float,
+    val settleDelayMs: Long,
+    val scrollSpec: String,
 )
