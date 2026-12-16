@@ -4,13 +4,13 @@ This module measures on-device frame timing and captures Perfetto traces for Hom
 
 ## Scenarios
 
-All three scenarios run against the minified, non-debuggable `:app` `benchmark` build type (`app/build.gradle.kts`) with identical `CompilationMode.Partial()`, `FrameTimingMetric()`, and fixed scroll coordinates (`50%` X, `72% -> 22%` Y, `24` swipe steps).
+All three scenarios run against the minified, non-debuggable `:app` `benchmark` build type (`app/build.gradle.kts`) with identical `CompilationMode.Partial()`, `FrameTimingMetric()`, and fixed scroll coordinates (`50%` X, `72% -> 25%` Y, `24` swipe steps).
 
 | Scenario | Test Methods | Flow | Settle Wait |
 | :--- | :--- | :--- | :--- |
-| **Scenario A** — Rapid Home <-> Settings switching | `scenarioARapidHomeSettingsSwitchFirstVisit` (`StartupMode.COLD`)<br>`scenarioARapidHomeSettingsSwitchWarmed` (`StartupMode.WARM`) | `Home -> Settings -> Home -> Settings` via floating pill without `waitForIdle()` between taps | `0 ms` |
-| **Scenario B** — Immediate Settings scroll | `scenarioBImmediateSettingsScrollFirstVisit` (`StartupMode.COLD`)<br>`scenarioBImmediateSettingsScrollWarmed` (`StartupMode.WARM`) | Tap Settings without `waitForIdle()`, immediately execute fixed vertical scroll gesture | `0 ms` |
-| **Scenario C** — Delayed Settings scroll control | `scenarioCDelayedSettingsScrollFirstVisit` (`StartupMode.COLD`)<br>`scenarioCDelayedSettingsScrollWarmed` (`StartupMode.WARM`) | Open Settings, wait `2500 ms` in `setupBlock`, then measure identical vertical scroll gesture | `2500 ms` |
+| **Scenario A** — Rapid Home <-> Settings switching | `rapidHomeSettingsSwitchFirstVisit` (fresh process)<br>`rapidHomeSettingsSwitchWarmed` (`StartupMode.WARM`) | `Home -> Settings -> Home -> Settings` via floating pill without `waitForIdle()` between taps (`ScenarioA:RapidHomeSettingsSwitch`) | `0 ms` |
+| **Scenario B** — Immediate Settings scroll | `immediateSettingsScrollFirstVisit` (fresh process)<br>`immediateSettingsScrollWarmed` (`StartupMode.WARM`) | Tap Settings without `waitForIdle()`, immediately execute fixed vertical scroll gesture (`ScenarioB:TapSettingsAndImmediateScroll`) | `0 ms` |
+| **Scenario C** — Delayed Settings scroll control | `delayedSettingsScrollFirstVisit` (fresh process)<br>`delayedSettingsScrollWarmed` (`StartupMode.WARM`) | Open Settings, wait `2500 ms` in `setupBlock`, then measure identical vertical scroll gesture (`ScenarioC:DelayedScroll`) | `2500 ms` |
 
 ## Running on a Device
 
@@ -22,10 +22,10 @@ adb devices -l
 
 # 2. Run Scenarios A, B, and C (first-visit and warmed-visit)
 ./gradlew :benchmark:connectedBenchmarkAndroidTest \
-  -Pandroid.testInstrumentationRunnerArguments.class=dev.androidpods.benchmark.AndroidpodsMacrobenchmark#scenarioARapidHomeSettingsSwitchFirstVisit,dev.androidpods.benchmark.AndroidpodsMacrobenchmark#scenarioARapidHomeSettingsSwitchWarmed,dev.androidpods.benchmark.AndroidpodsMacrobenchmark#scenarioBImmediateSettingsScrollFirstVisit,dev.androidpods.benchmark.AndroidpodsMacrobenchmark#scenarioBImmediateSettingsScrollWarmed,dev.androidpods.benchmark.AndroidpodsMacrobenchmark#scenarioCDelayedSettingsScrollFirstVisit,dev.androidpods.benchmark.AndroidpodsMacrobenchmark#scenarioCDelayedSettingsScrollWarmed
+  -Pandroid.testInstrumentationRunnerArguments.class=dev.androidpods.benchmark.AndroidpodsMacrobenchmark#rapidHomeSettingsSwitchFirstVisit,dev.androidpods.benchmark.AndroidpodsMacrobenchmark#rapidHomeSettingsSwitchWarmed,dev.androidpods.benchmark.AndroidpodsMacrobenchmark#immediateSettingsScrollFirstVisit,dev.androidpods.benchmark.AndroidpodsMacrobenchmark#immediateSettingsScrollWarmed,dev.androidpods.benchmark.AndroidpodsMacrobenchmark#delayedSettingsScrollFirstVisit,dev.androidpods.benchmark.AndroidpodsMacrobenchmark#delayedSettingsScrollWarmed
 
-# 3. Inspect structured run metadata (deviceKind, model, Android build, refreshRateHz, compilationMode, buildType, scrollSpec)
-adb logcat -d -s AndroidpodsBenchmark:I | grep benchmarkMetadata
+# 3. Inspect structured run metadata (hardwareClass, manufacturer, model, android, sdk, build, refreshRateHz, compilationMode, buildType, scroll parameters)
+adb logcat -d -s AndroidpodsBenchmark:I | grep metadata
 ```
 
 Macrobenchmark writes JSON metrics (`benchmarkData.json`) and per-iteration `.perfetto-trace` files under:
@@ -73,15 +73,15 @@ Attribute every frame overrun (`frameOverrunMs > 0`) to one of these four bucket
 - **Display refresh rate**: `<refreshRateHz> Hz`
 - **Build type**: `benchmark` (`app/build.gradle.kts`)
 - **CompilationMode**: `CompilationMode.Partial()`
-- **Scroll gesture**: `start=(startX, startY), end=(endX, endY), steps=24`
+- **Scroll gesture**: `x=50%, y=72% -> 25%, steps=24`
 
 ### FrameTimingMetric Results
 
 | Scenario | Visit | `frameDurationCpuMs` p50 / p95 / p99 | `frameOverrunMs` p50 / p95 / p99 | Missed Deadlines | Primary Attribution Bucket |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Scenario A (`Home -> Settings -> Home -> Settings`) | First (`COLD`) | _pending_ | _pending_ | _pending_ | _pending_ |
+| Scenario A (`Home -> Settings -> Home -> Settings`) | First (fresh process) | _pending_ | _pending_ | _pending_ | _pending_ |
 | Scenario A (`Home -> Settings -> Home -> Settings`) | Warmed (`WARM`) | _pending_ | _pending_ | _pending_ | _pending_ |
-| Scenario B (Immediate Settings scroll, `0 ms`) | First (`COLD`) | _pending_ | _pending_ | _pending_ | _pending_ |
+| Scenario B (Immediate Settings scroll, `0 ms`) | First (fresh process) | _pending_ | _pending_ | _pending_ | _pending_ |
 | Scenario B (Immediate Settings scroll, `0 ms`) | Warmed (`WARM`) | _pending_ | _pending_ | _pending_ | _pending_ |
-| Scenario C (Delayed Settings scroll, `2500 ms`) | First (`COLD`) | _pending_ | _pending_ | _pending_ | _pending_ |
+| Scenario C (Delayed Settings scroll, `2500 ms`) | First (fresh process) | _pending_ | _pending_ | _pending_ | _pending_ |
 | Scenario C (Delayed Settings scroll, `2500 ms`) | Warmed (`WARM`) | _pending_ | _pending_ | _pending_ | _pending_ |
