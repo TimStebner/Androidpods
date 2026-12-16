@@ -3,11 +3,16 @@ package dev.androidpods.benchmark
 
 import android.bluetooth.BluetoothManager
 import android.content.Intent
+import android.hardware.display.DisplayManager
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.os.Trace
 import android.util.Log
+import android.view.Display
 import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.FrameTimingMetric
+import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.StartupTimingMetric
 import androidx.benchmark.macro.junit4.BaselineProfileRule
@@ -27,6 +32,33 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
+/**
+ * Macrobenchmark and Perfetto profiling suite for Androidpods (`:app` `benchmark` build type).
+ *
+ * ## Running the Home/Settings profiling scenarios on-device
+ * Prefer a physical Pixel device over an emulator, and clearly label emulator runs if no physical
+ * device is attached. Keep device model, display refresh rate, `benchmark` build type,
+ * [CompilationMode], and gesture parameters identical across Scenarios A, B, and C:
+ *
+ * ```bash
+ * ./gradlew :benchmark:connectedBenchmarkAndroidTest \
+ *   -Pandroid.testInstrumentationRunnerArguments.class=dev.androidpods.benchmark.AndroidpodsMacrobenchmark
+ * ```
+ *
+ * Macrobenchmark automatically records a `.perfetto-trace` per iteration alongside
+ * [FrameTimingMetric] (`frameDurationCpuMs`, `frameOverrunMs`, p50/p95/p99, missed deadlines) under
+ * `benchmark/build/outputs/connected_android_test_additional_output/`.
+ *
+ * ## Metadata & Perfetto attribution
+ * Each profiling test logs device metadata (manufacturer, model, Android release/build, display
+ * refresh rate, `CompilationMode`, `benchmark` build type, and physical vs emulator classification)
+ * under logcat tag `AndroidpodsBenchmark`. Inspect the captured Perfetto traces across the
+ * tap-to-transition and scroll windows to attribute frame overruns to:
+ * 1. Navigation pill animation (`FloatingNavigationPill` / `AnimatedContent`)
+ * 2. Compose composition
+ * 3. First Settings layout and draw (`RenderThread`)
+ * 4. Main-thread work / ART JIT compilation
+ */
 @RunWith(AndroidJUnit4::class)
 class AndroidpodsMacrobenchmark {
     @get:Rule val macrobenchmarkRule = MacrobenchmarkRule()
@@ -127,9 +159,218 @@ class AndroidpodsMacrobenchmark {
         device.clickDestination("Controls")
     }
 
+    /**
+     * Scenario A (first visit): rapid `Home -> Settings -> Home -> Settings` via the floating
+     * navigation pill without calling `waitForIdle()` between taps, starting from a freshly
+     * launched process so first-entry composition, layout, draw, and uncompiled ART paths are
+     * captured without cold-start splash frames in [FrameTimingMetric].
+     */
+    @Test
+    fun rapidHomeSettingsSwitchFirstVisit() {
+        logBenchmarkMetadata(scenario = "ScenarioA_RapidHomeSettingsSwitch", visitType = "first_visit")
+        macrobenchmarkRule.measureRepeated(
+            packageName = PACKAGE_NAME,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = PROFILING_COMPILATION_MODE,
+            iterations = FIRST_VISIT_ITERATIONS,
+            startupMode = null,
+            setupBlock = {
+                prepareFreshProcessOnHome()
+            },
+        ) {
+            rapidHomeSettingsSwitch()
+        }
+    }
+
+    /**
+     * Scenario A (warmed visits): rapid `Home -> Settings -> Home -> Settings` via the floating
+     * navigation pill without calling `waitForIdle()` between taps after warmup iterations.
+     */
+    @Test
+    fun rapidHomeSettingsSwitchWarmed() {
+        logBenchmarkMetadata(scenario = "ScenarioA_RapidHomeSettingsSwitch", visitType = "warmed")
+        warmUpHomeSettingsAndScroll()
+        macrobenchmarkRule.measureRepeated(
+            packageName = PACKAGE_NAME,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = PROFILING_COMPILATION_MODE,
+            iterations = WARMED_VISIT_ITERATIONS,
+            startupMode = StartupMode.WARM,
+            setupBlock = {
+                pressHome()
+                launchApp()
+                ensureOnHomeScreen()
+            },
+        ) {
+            rapidHomeSettingsSwitch()
+        }
+    }
+
+    /**
+     * Scenario B (first visit): tap Settings and immediately perform the deterministic vertical
+     * scroll gesture with zero delay and without calling `waitForIdle()`, starting from a freshly
+     * launched process.
+     */
+    @Test
+    fun immediateSettingsScrollFirstVisit() {
+        logBenchmarkMetadata(scenario = "ScenarioB_ImmediateSettingsScroll", visitType = "first_visit")
+        macrobenchmarkRule.measureRepeated(
+            packageName = PACKAGE_NAME,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = PROFILING_COMPILATION_MODE,
+            iterations = FIRST_VISIT_ITERATIONS,
+            startupMode = null,
+            setupBlock = {
+                prepareFreshProcessOnHome()
+            },
+        ) {
+            tapSettingsAndScrollImmediately()
+        }
+    }
+
+    /**
+     * Scenario B (warmed visits): tap Settings and immediately perform the deterministic vertical
+     * scroll gesture with zero delay and without calling `waitForIdle()` after warmup iterations.
+     */
+    @Test
+    fun immediateSettingsScrollWarmed() {
+        logBenchmarkMetadata(scenario = "ScenarioB_ImmediateSettingsScroll", visitType = "warmed")
+        warmUpHomeSettingsAndScroll()
+        macrobenchmarkRule.measureRepeated(
+            packageName = PACKAGE_NAME,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = PROFILING_COMPILATION_MODE,
+            iterations = WARMED_VISIT_ITERATIONS,
+            startupMode = StartupMode.WARM,
+            setupBlock = {
+                pressHome()
+                launchApp()
+                ensureOnHomeScreen()
+            },
+        ) {
+            tapSettingsAndScrollImmediately()
+        }
+    }
+
+    /**
+     * Scenario C (first visit control): open Settings from a freshly launched process, wait
+     * [SETTINGS_SETTLE_DELAY_MS] (2500 ms) for entry animations to settle, and then execute the
+     * identical deterministic vertical scroll gesture used in Scenario B.
+     */
+    @Test
+    fun delayedSettingsScrollFirstVisit() {
+        logBenchmarkMetadata(scenario = "ScenarioC_DelayedSettingsScroll", visitType = "first_visit")
+        macrobenchmarkRule.measureRepeated(
+            packageName = PACKAGE_NAME,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = PROFILING_COMPILATION_MODE,
+            iterations = FIRST_VISIT_ITERATIONS,
+            startupMode = null,
+            setupBlock = {
+                prepareFreshProcessOnHome()
+                openSettingsAndWaitToSettle()
+            },
+        ) {
+            traceSection("ScenarioC:DelayedScroll") {
+                device.scrollSettingsVertically()
+            }
+            device.waitForIdle()
+        }
+    }
+
+    /**
+     * Scenario C (warmed visits control): open Settings after warmup iterations, wait
+     * [SETTINGS_SETTLE_DELAY_MS] (2500 ms) for entry animations to settle, and then execute the
+     * identical deterministic vertical scroll gesture used in Scenario B.
+     */
+    @Test
+    fun delayedSettingsScrollWarmed() {
+        logBenchmarkMetadata(scenario = "ScenarioC_DelayedSettingsScroll", visitType = "warmed")
+        warmUpHomeSettingsAndScroll()
+        macrobenchmarkRule.measureRepeated(
+            packageName = PACKAGE_NAME,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = PROFILING_COMPILATION_MODE,
+            iterations = WARMED_VISIT_ITERATIONS,
+            startupMode = StartupMode.WARM,
+            setupBlock = {
+                pressHome()
+                launchApp()
+                ensureOnHomeScreen()
+                openSettingsAndWaitToSettle()
+            },
+        ) {
+            traceSection("ScenarioC:DelayedScroll") {
+                device.scrollSettingsVertically()
+            }
+            device.waitForIdle()
+        }
+    }
+
     private fun warmUpNavigation() = repeat(5) {
         launchApp()
         navigateTopLevelDestinations()
+    }
+
+    private fun warmUpHomeSettingsAndScroll() {
+        launchApp()
+        repeat(PROFILING_WARM_UP_CYCLES) {
+            ensureOnHomeScreen()
+            device.tapDestinationImmediately("Settings")
+            requireNotNull(device.waitForAppObject(By.text(SETTINGS_SCREEN_TEXT))) {
+                "Settings did not appear during warmup"
+            }
+            device.scrollSettingsVertically()
+            device.waitForIdle()
+            ensureOnHomeScreen()
+        }
+    }
+
+    private fun MacrobenchmarkScope.prepareFreshProcessOnHome() {
+        pressHome()
+        killProcess()
+        dropShaderCache()
+        launchApp()
+    }
+
+    private fun ensureOnHomeScreen() {
+        if (device.findObject(By.text(HOME_SCREEN_TEXT).pkg(PACKAGE_NAME)) == null) {
+            device.clickDestination("Home")
+            requireNotNull(device.waitForAppObject(By.text(HOME_SCREEN_TEXT))) {
+                "Home did not appear during setup reset"
+            }
+            device.wait(Until.gone(By.text(SETTINGS_SCREEN_TEXT).pkg(PACKAGE_NAME)), UI_TIMEOUT_MS)
+        }
+    }
+
+    private fun rapidHomeSettingsSwitch() {
+        traceSection("ScenarioA:RapidHomeSettingsSwitch") {
+            device.tapDestinationImmediately("Home")
+            device.tapDestinationImmediately("Settings")
+            device.tapDestinationImmediately("Home")
+            device.tapDestinationImmediately("Settings")
+        }
+        // Wait only after the final tap so the trailing transition window is captured in full.
+        requireNotNull(device.waitForAppObject(By.text(SETTINGS_SCREEN_TEXT))) {
+            "Settings did not appear after rapid Home/Settings switch"
+        }
+        device.waitForIdle()
+    }
+
+    private fun tapSettingsAndScrollImmediately() {
+        traceSection("ScenarioB:TapSettingsAndImmediateScroll") {
+            device.tapDestinationImmediately("Settings")
+            device.scrollSettingsVertically()
+        }
+        device.waitForIdle()
+    }
+
+    private fun openSettingsAndWaitToSettle() {
+        device.tapDestinationImmediately("Settings")
+        requireNotNull(device.waitForAppObject(By.text(SETTINGS_SCREEN_TEXT))) {
+            "Settings did not appear before settle wait"
+        }
+        SystemClock.sleep(SETTINGS_SETTLE_DELAY_MS)
     }
 
     private fun navigateTopLevelDestinations() {
@@ -214,6 +455,85 @@ class AndroidpodsMacrobenchmark {
         error("Navigation target stayed stale: $description")
     }
 
+    /**
+     * Non-blocking variant of [clickDestination] that dispatches the tap without calling
+     * [UiDevice.waitForIdle], preserving rapid retargeting and immediate-scroll overlap.
+     */
+    private fun UiDevice.tapDestinationImmediately(description: String) {
+        repeat(2) {
+            val destination = requireNotNull(waitFor(description)) {
+                "Missing navigation target: $description"
+            }
+            try {
+                destination.click()
+                return
+            } catch (_: StaleObjectException) {
+                // A connection pop-up or pill resize can invalidate the node between lookup and click.
+            }
+        }
+        error("Navigation target stayed stale: $description")
+    }
+
+    /**
+     * Deterministic vertical scroll gesture shared by Scenarios B and C so start coordinates,
+     * end coordinates, and swipe speed remain identical across immediate and delayed runs.
+     */
+    private fun UiDevice.scrollSettingsVertically() {
+        val x = displayWidth / 2
+        val startY = (displayHeight * SETTINGS_SCROLL_START_Y_FRACTION).toInt()
+        val endY = (displayHeight * SETTINGS_SCROLL_END_Y_FRACTION).toInt()
+        swipe(x, startY, x, endY, SETTINGS_SCROLL_SWIPE_STEPS)
+    }
+
+    private fun logBenchmarkMetadata(scenario: String, visitType: String) {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val displayManager = context.getSystemService(DisplayManager::class.java)
+        val refreshRateHz = displayManager?.getDisplay(Display.DEFAULT_DISPLAY)?.refreshRate ?: -1f
+        val isEmulator = isRunningOnEmulator()
+        val hardwareClass = when {
+            isEmulator -> "emulator"
+            Build.MANUFACTURER.equals("Google", ignoreCase = true) &&
+                Build.MODEL.contains("Pixel", ignoreCase = true) -> "physical_pixel"
+            else -> "physical_other"
+        }
+        Log.i(
+            BENCHMARK_TAG,
+            "metadata scenario=$scenario visitType=$visitType " +
+                "manufacturer=${Build.MANUFACTURER} model=${Build.MODEL} device=${Build.DEVICE} " +
+                "android=${Build.VERSION.RELEASE} sdk=${Build.VERSION.SDK_INT} build=${Build.DISPLAY} " +
+                "refreshRateHz=${"%.2f".format(refreshRateHz)} " +
+                "compilationMode=$PROFILING_COMPILATION_MODE buildType=benchmark " +
+                "hardwareClass=$hardwareClass " +
+                "scrollStartYFraction=$SETTINGS_SCROLL_START_Y_FRACTION " +
+                "scrollEndYFraction=$SETTINGS_SCROLL_END_Y_FRACTION " +
+                "scrollSwipeSteps=$SETTINGS_SCROLL_SWIPE_STEPS",
+        )
+    }
+
+    private fun isRunningOnEmulator(): Boolean {
+        val fingerprint = Build.FINGERPRINT.lowercase()
+        val model = Build.MODEL.lowercase()
+        val hardware = Build.HARDWARE.lowercase()
+        val product = Build.PRODUCT.lowercase()
+        return fingerprint.startsWith("generic") ||
+            fingerprint.contains("emulator") ||
+            model.contains("emulator") ||
+            model.contains("android sdk built for") ||
+            hardware.contains("goldfish") ||
+            hardware.contains("ranchu") ||
+            product.contains("sdk_gphone") ||
+            product.contains("emulator")
+    }
+
+    private inline fun <T> traceSection(label: String, block: () -> T): T {
+        Trace.beginSection(label)
+        return try {
+            block()
+        } finally {
+            Trace.endSection()
+        }
+    }
+
     private fun UiDevice.navigateTo(
         description: String,
         expectedScreenText: String,
@@ -283,6 +603,14 @@ class AndroidpodsMacrobenchmark {
         const val MEMORY_WARM_UP_CYCLES = 20
         const val MEMORY_MEASUREMENT_CYCLES = 20
         const val MEMORY_SETTLE_MS = 1_000L
+        const val PROFILING_WARM_UP_CYCLES = 5
+        const val FIRST_VISIT_ITERATIONS = 5
+        const val WARMED_VISIT_ITERATIONS = 10
+        const val SETTINGS_SETTLE_DELAY_MS = 2_500L
+        const val SETTINGS_SCROLL_START_Y_FRACTION = 0.72f
+        const val SETTINGS_SCROLL_END_Y_FRACTION = 0.25f
+        const val SETTINGS_SCROLL_SWIPE_STEPS = 24
+        val PROFILING_COMPILATION_MODE = CompilationMode.Partial()
         const val HOME_SCREEN_TEXT = "Androidpods"
         const val CONTROLS_SCREEN_TEXT = "Custom Gestures & Audio Tuning"
         const val WIDGETS_SCREEN_TEXT = "Home Screen Battery Glance"
