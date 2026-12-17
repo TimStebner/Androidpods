@@ -7,7 +7,7 @@
 > **Primary UI toolkit:** Jetpack Compose + Material 3 Expressive  
 > **Primary target:** Android 17 / API 37  
 > **Document status:** Project source of truth  
-> **Baseline verified:** 2026-08-12
+> **Baseline verified:** 2026-12-17
 
 ---
 
@@ -185,9 +185,8 @@ therefore overrode `material3` to `1.5.0-alpha26` alongside the BOM.
 Current state: `material3 1.5.0` is stable and BOM 2026.12.00 manages it, so everything §6
 needs is public through the BOM alone: `MaterialExpressiveTheme`, `MotionScheme.expressive()`,
 `ShortNavigationBar`, `WideNavigationRail`, plus `ButtonGroup`, `FloatingToolbar`,
-`LoadingIndicator`, `SplitButton` and `FloatingActionButtonMenu`. `gradle/libs.versions.toml`
-still pins `material3` explicitly to the same `1.5.0`, which currently has no effect; it can be
-dropped at the next dependency pass so that the BOM is the only pin.
+`LoadingIndicator`, `SplitButton` and `FloatingActionButtonMenu`. The explicit `material3`
+version in `gradle/libs.versions.toml` was removed on 2026-12-17, so the BOM is the only pin.
 
 Policy: keep all Material 3 Expressive usage behind `core/designsystem` so that future API
 churn stays contained there. Re-evaluate any explicit `material3` override at every Compose
@@ -241,7 +240,7 @@ Never use dynamic versions such as `1.+`, `latest.release`, or equivalent.
 
 ### Preferred
 
-- Hilt for dependency injection
+- Hilt for dependency injection (not adopted so far: the project has no DI framework)
 - `ShortNavigationBar` / `NavigationSuiteScaffold` driven by a sealed destination type for the
   small, fixed set of top-level destinations. Navigation 3 (`androidx.navigation3`, currently
   1.2.0-alpha07) is not production-ready and is not adopted in v1. Navigation Compose 2.9.8 is
@@ -719,6 +718,11 @@ Androidpods/
 
 These may initially be package boundaries inside a smaller number of Gradle modules.
 
+The structure above is the early suggestion. The current layout is two Gradle modules (`:app` and
+`:benchmark`) with the package boundaries `core/{airpods,audio,bluetooth,data,designsystem,gestures,media,telecom}`
+and `feature/{controls,findmy,home,navigation,notifications,onboarding,popup,settings,spatial,tiles,widgets}`
+under `dev.androidpods`. There is no `build-logic`, `core/common` or `core/model`.
+
 Create a new Gradle module only when it provides a real boundary, build-performance benefit, ownership boundary, or reusable component.
 
 ---
@@ -1087,12 +1091,17 @@ Do not request location merely because legacy Bluetooth implementations once req
 
 Concretely required:
 
-- `BLUETOOTH_SCAN` with `android:usesPermissionFlags="neverForLocation"` — Tier A advertisement
-  decoding.
 - `BLUETOOTH_CONNECT` — device metadata and the Tier B L2CAP channel.
 - `POST_NOTIFICATIONS` — connection and battery notifications.
 - `POST_PROMOTED_NOTIFICATIONS` — optional status bar chip for the battery notification (Live Update).
-- Companion Device association — presence observation without polling.
+- `REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE` and Companion Device association — presence
+  observation without polling.
+- `READ_PHONE_STATE` and `ANSWER_PHONE_CALLS` — optional, only for answering a ringing call with
+  head gestures.
+
+`BLUETOOTH_SCAN` with `android:usesPermissionFlags="neverForLocation"` is reserved for Tier A
+advertisement decoding. Tier A is not implemented yet (§32 Milestone 2b), so the permission is
+not declared in the manifest; add it together with the scanner.
 
 Media auto-pause uses `AudioManager.dispatchMediaKeyEvent()`, which requires no permission.
 `MediaSessionManager.getActiveSessions()` would require notification-listener access and is
@@ -1399,6 +1408,10 @@ When documentation and memory disagree, current official documentation wins.
 ---
 
 ## 32. Implementation Milestones
+
+These milestones are the original plan. Their numbering and scope differ from what has been built;
+the implemented milestones (M0–M7, hardware-validated on a Pixel 9 Pro XL with AirPods 4) and the
+current release are described in `ROADMAP.md`. Tier A (Milestone 2b) has not been implemented.
 
 ### Milestone 0 — Project bootstrap
 

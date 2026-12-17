@@ -2,7 +2,6 @@
 agp = "9.5.3"
 kotlin = "2.5.0"
 composeBom = "2026.12.00"
-material3Expressive = "1.5.0"
 coreKtx = "1.19.1"
 lifecycle = "2.11.1"
 activityCompose = "1.13.0"
@@ -29,11 +28,9 @@ androidx-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-man
 androidx-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 androidx-compose-material-icons-core = { group = "androidx.compose.material", name = "material-icons-core" }
 androidx-compose-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
-# Overrides the BOM-selected material3 version: MaterialExpressiveTheme and
-# MotionScheme.expressive() are still `internal` in the 1.4.0 stable artifact (verified by
-# compiler error, not just a decompiled signature check) and only public from 1.5.0-alpha.
-# See PROJECT.md §4 "Material 3 Expressive: stable first" / ADR.
-androidx-material3 = { group = "androidx.compose.material3", name = "material3", version.ref = "material3Expressive" }
+# The version comes from the Compose BOM: it manages material3 1.5.0, where MaterialExpressiveTheme
+# and MotionScheme.expressive() are public. See PROJECT.md §4.
+androidx-material3 = { group = "androidx.compose.material3", name = "material3" }
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastorePreferences" }
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
