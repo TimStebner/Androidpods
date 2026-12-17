@@ -2,7 +2,7 @@
 
 ## Release track
 
-- Version: `0.1.0` (`versionCode 1`)
+- Version: `0.2.0-alpha` (`versionCode 2`)
 - Initial rollout: Internal testing, then Closed testing
 - Promotion: Promote the same reviewed app bundle; do not rebuild between tracks
 
