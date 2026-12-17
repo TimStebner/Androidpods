@@ -8,7 +8,7 @@
 
 ## 1. Projektstatus & Hardware-Verifikation
 
-Alle geplanten **Milestones 0 bis 7**, das **Material 3 Expressive UI/UX-Redesign**, das **Battery Pop-up** sowie die **Performance- & Batterielaufzeit-Optimierung** sind implementiert. Die Release-Härtung umfasst minifizierte Builds, Privacy-/Backup-Regeln, synthetische Test-Fixtures, ehrliches Capability-Gating, Zero-Allocation Render-Pfade, Macrobenchmarks und versionierte Baseline Profiles. Das vollständige Security- und Performance-Review ([`SECURITY_PERFORMANCE_REVIEW.md`](SECURITY_PERFORMANCE_REVIEW.md)) wurde erfolgreich abgeschlossen; der Release Candidate (`v0.1.0`) ist ohne offene Blocker freigegeben für die Signierung und das Einreichen bei Google Play (Internal/Closed Testing).
+Alle geplanten **Milestones 0 bis 7**, das **Material 3 Expressive UI/UX-Redesign**, das **Battery Pop-up** sowie die **Performance- & Batterielaufzeit-Optimierung** sind implementiert. Die Release-Härtung umfasst minifizierte Builds, Privacy-/Backup-Regeln, synthetische Test-Fixtures, ehrliches Capability-Gating, Zero-Allocation Render-Pfade, Macrobenchmarks und versionierte Baseline Profiles. Das vollständige Security- und Performance-Review ([`SECURITY_PERFORMANCE_REVIEW.md`](SECURITY_PERFORMANCE_REVIEW.md)) wurde für `v0.1.0` abgeschlossen (Stand 18. August 2026) und für `v0.2.0-alpha` nicht wiederholt. Die aktuelle Version ist `0.2.0-alpha` (`versionCode 2`): signierte APK als GitHub-Release seit dem 17. Dezember 2026; Google Play folgt, sobald der neu beantragte Upload-Schlüssel freigeschaltet ist.
 - **Test-Hardware:** Google Pixel 9 Pro XL (Android 17 / API 37)
 - **Kopfhörer:** Apple AirPods 4 (Modell `A3050` / `A3053`, H2-Chip)
 - **Release-Gates & Sicherheits-Verifikation:**
@@ -16,7 +16,7 @@ Alle geplanten **Milestones 0 bis 7**, das **Material 3 Expressive UI/UX-Redesig
   - *Home-Screen Widget:* `BatteryWidgetReceiver` auf `android:exported="true"` gesetzt und R8/Proguard Keep-Rules für Jetpack Glance, DataStore und `HiddenApiBypass` ergänzt (behebt Hängenbleiben in der Ladeanimation bei Release-Builds).
   - *Akku-Pop-up:* Automatisches Pop-up wird bei bereits geöffneter App über `MainActivity.isForeground`-Tracking sauber unterdrückt.
   - *Native PSS & Lifecycle:* `MainActivity` `launchMode="singleTask"`, `NonCancellable` Motion-Stream-Stop und allokationsfreie Canvas-Pfad-Wiederverwendung (`remember { Path() }` + `rewind()`).
-  - *Verifikation:* 88 / 88 Unit-Tests bestanden, Android Lint 0 Fehler, Release AAB (5,7 MB) erfolgreich gebaut.
+  - *Verifikation:* 103 / 103 Unit-Tests bestanden, Android Lint 0 Fehler, Release AAB (6,2 MB) erfolgreich gebaut (Stand `0.2.0-alpha`, 17. Dezember 2026).
 
 ---
 
@@ -44,7 +44,7 @@ dev.androidpods
     ├── notifications/    # Persistente Akku- & Verbindungsbenachrichtigungen inkl. Content-Intents
     ├── onboarding/       # Ersteinrichtung, CDM-Pairing & Morphing Shape Hero
     ├── popup/            # Material 3 Expressive AirPods Battery Pop-up & Dialog Activity
-    ├── settings/         # App-Einstellungen (Theme, Dynamic Color, Pop-up Toggle, Logging)
+    ├── settings/         # App-Einstellungen (Theme, Dynamic Color, Pop-up mit Anzeigedauer und Hintergrund-Unschärfe, Akku-Chip in der Statusleiste, Logging)
     ├── spatial/          # 3D-Kopforientierungs-Visualizer & Lifecycle-gebundener 50Hz IMU-Stream
     ├── tiles/            # Android Quick Settings Tile mit distinctUntilChanged IPC-Filterung
     └── widgets/          # Android Glance Home-Screen Battery Widget & native Live-Vorschau
@@ -117,7 +117,7 @@ dev.androidpods
 - **[`AirPodsGenerationBadge.kt`](app/src/main/kotlin/dev/androidpods/core/designsystem/AirPodsGenerationBadge.kt):**  
   Interaktives Badge mit Vektorsilhouetten aller 5 AirPods-Generationen.
 - **[`AirPodsHeroIllustration.kt`](app/src/main/kotlin/dev/androidpods/core/designsystem/AirPodsHeroIllustration.kt):**  
-  Material 3 Expressive Vektor-Illustrationen für Pop-up und Detailansichten: **`AnimatedLeftAirPod`**, **`AnimatedRightAirPod`** und **`AnimatedAirPodsCase`** mit 0 Rekompositionen während der 3D-Schwebe-Animation durch Deferred Reads in `graphicsLayer`.
+  Hero-Komponenten für Pop-up und Detailansichten: **`AnimatedLeftAirPod`**, **`AnimatedRightAirPod`** und **`AnimatedAirPodsCase`** zeichnen AirPods 4 und Case als 3D-Körper per AGSL-Raymarching (`RuntimeShader`, Shader-Quelltext in [`AirPodsShaders.kt`](app/src/main/kotlin/dev/androidpods/core/designsystem/AirPodsShaders.kt)) mit 0 Rekompositionen während der Schwebe-Animation durch Deferred Reads in `graphicsLayer`. `AirPodsExpressiveTrio` setzt sie zum Trio zusammen.
 - **[`AudioWaveformVisualizer.kt`](app/src/main/kotlin/dev/androidpods/core/designsystem/AudioWaveformVisualizer.kt):**  
   Zero-Allocation-Wellenform-Visualizer mit `remember(barCount)` Hüllkurven-Cache.
 - **[`MorphingShape.kt`](app/src/main/kotlin/dev/androidpods/core/designsystem/MorphingShape.kt):**  
@@ -158,9 +158,9 @@ dev.androidpods
 5. **Verifikations-Befehle:**
    ```bash
    ./gradlew :app:assembleDebug          # Debug-APK bauen
-   ./gradlew :app:testDebugUnitTest      # JVM Unit-Tests (88 Tests)
+   ./gradlew :app:testDebugUnitTest      # JVM Unit-Tests (103 Tests)
    ./gradlew :app:lintDebug              # Android Lint (0 Fehler)
-   ./gradlew :app:bundleRelease          # Optimiertes Release-AAB (5.7 MB)
+   ./gradlew :app:bundleRelease          # Optimiertes Release-AAB (6.2 MB)
    ./gradlew :benchmark:connectedBenchmarkAndroidTest
    ```
 

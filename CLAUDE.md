@@ -12,6 +12,7 @@ The project has completed **Milestones 0–7**, fully hardware-validated on a ph
 - **M5**: 1:1 Pixel-Twin Expressive Battery Widget (Glance), Quick Settings Tile (`AirPodsTileService`), persistent battery notification & connection banners.
 - **M6**: Settings & Diagnostics (DataStore Preferences, ThemeMode, Dynamic Color, Tier-B Probe Cache reset, telemetry log).
 - **M7**: 50Hz Live IMU Sensor-Streaming (Opcode `0x17`), 3D Spatial Motion Visualizer, Head Gestures Call Answering (Nod/Shake), Find My Audio Chime with channel isolation.
+- **0.2.0-alpha** (GitHub release 2026-12-17): Live Update battery notification (status-bar chip, `POST_PROMOTED_NOTIFICATIONS`), battery pop-up with background blur, selectable duration and an AGSL AirPods 4 model, new app icon, compiled against Android 17 QPR (API 37.2).
 
 Build/lint/test commands (single `app` Gradle module):
 
@@ -19,7 +20,11 @@ Build/lint/test commands (single `app` Gradle module):
 ./gradlew :app:assembleDebug          # build debug APK
 ./gradlew :app:testDebugUnitTest      # JVM unit tests
 ./gradlew :app:lintDebug              # lint
+./gradlew :app:bundleRelease          # release AAB (Google Play)
+./gradlew :app:assembleRelease        # release APK (GitHub)
 ```
+
+Release signing reads `KEYSTORE_PATH`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` from the environment or `ANDROIDPODS_KEYSTORE_PATH`, `ANDROIDPODS_KEYSTORE_PASSWORD`, `ANDROIDPODS_KEY_ALIAS`, `ANDROIDPODS_KEY_PASSWORD` from `~/.gradle/gradle.properties`. Without them the build silently falls back to the debug key; such artifacts must not be published. Never commit the keystore or its passwords.
 
 When writing any code here, **read `PROJECT.md` in full first** — it is the authoritative source of truth for this project (see its §31 "Source of Truth Rules for AI Coding Agents") and takes precedence over default assumptions.
 
@@ -52,17 +57,17 @@ Battery efficiency is a first-class requirement. Priority order: AirPods protoco
 
 ## Module structure (§12)
 
-Single `app` Gradle module with clean package boundaries under `dev.androidpods`:
+Single `app` Gradle module with clean package boundaries under `dev.androidpods` (plus the separate `benchmark` module for Macrobenchmarks):
 
 ```
 app/                                   (Application, MainActivity)
-core/{airpods,bluetooth,data,designsystem,gestures,media,telecom}/
-feature/{controls,home,notifications,onboarding,settings,tiles,widgets}/
+core/{airpods,audio,bluetooth,data,designsystem,gestures,media,telecom}/
+feature/{controls,findmy,home,navigation,notifications,onboarding,popup,settings,spatial,tiles,widgets}/
 ```
 
 ## Toolchain baseline (§4)
 
-Exact dependency versions live in `gradle/libs.versions.toml`. Baseline: AGP 9.3.1, Gradle 9.5.0, Kotlin 2.4.10, Compose BOM 2026.08.00 (Compose UI 1.12.0), Material 3 Expressive 1.5.0-alpha26.
+Exact dependency versions live in `gradle/libs.versions.toml`. Baseline: AGP 9.5.3, Gradle 9.9.4, Kotlin 2.5.0, Compose BOM 2026.12.00 (Compose UI 1.13.1), Material 3 Expressive 1.5.0, compileSdk 37 with minor API level 2 (API 37.2).
 
 ## Design system
 

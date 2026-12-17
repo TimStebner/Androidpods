@@ -18,6 +18,7 @@ Do not load everything blindly. Select the smallest set of relevant capabilities
 ## Current Project State
 
 - **Milestones 0–7 + Expressive UX, Pop-up & Performance/Battery Optimization**: Fully implemented and hardware-verified on physical **Pixel 9 Pro XL** with **AirPods 4** (MVP, Settings, 50Hz Spatial IMU stream with lifecycle auto-stop, Head Gestures Call Controls, Find My Audio Chime, Battery Pop-up with foreground suppression, Home-Screen Battery Widget with R8 Proguard rules, Last-Known Case Battery Preservation, Dynamic Generation Icons, Link-Aware Bluetooth Lifecycle, Zero-Allocation Drawing, and Deferred RenderNode State Reads).
+- **0.2.0-alpha** (GitHub release 2026-12-17): Live Update battery notification (status-bar chip), battery pop-up with background blur, selectable duration and an AGSL AirPods 4 model, new app icon, compileSdk 37.2. The release APK/AAB is only publishable when signed with the release key (see `CLAUDE.md`); without it Gradle silently uses the debug key.
 
 ## Core Rules
 
@@ -37,7 +38,7 @@ Do not load everything blindly. Select the smallest set of relevant capabilities
 
 ```bash
 ./gradlew :app:assembleDebug          # Build debug APK
-./gradlew :app:testDebugUnitTest      # JVM unit tests (88 tests)
+./gradlew :app:testDebugUnitTest      # JVM unit tests (103 tests)
 ./gradlew :app:lintDebug              # Android Lint (0 errors)
 ./gradlew :app:bundleRelease          # Release AAB bundle (R8 minified)
 ```

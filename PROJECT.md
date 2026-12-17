@@ -104,7 +104,7 @@ Unsupported features should be clearly marked as unavailable, experimental, or p
 ### 3.1 SDK targets
 
 ```text
-compileSdk = 37
+compileSdk = 37 (minor API level 2, Android 17 QPR, API 37.2)
 targetSdk  = 37
 minSdk     = 36
 ```
@@ -150,52 +150,52 @@ Do not add an API 37 feature simply to claim API usage. Adopt features where the
 
 ## 4. Verified Build Baseline
 
-The following baseline was verified on **2026-08-12**.
+The following baseline was verified on **2026-12-17** (debug and release build, 103 JVM unit tests and Android Lint pass).
 
 | Component | Baseline |
 |---|---|
-| Android Studio | Quail 2 / 2026.1.2 Patch 1 |
-| Android Gradle Plugin | 9.3.1 |
-| Gradle | 9.5.0 |
-| Kotlin | 2.4.10 |
-| compileSdk | 37 |
+| Android Studio | build 262.10968.63 |
+| Android Gradle Plugin | 9.5.3 |
+| Gradle | 9.9.4 |
+| Kotlin | 2.5.0 |
+| compileSdk | 37, minor API level 2 (Android 17 QPR, API 37.2) |
 | targetSdk | 37 |
-| Compose BOM | 2026.08.00 |
-| Compose UI stable line | 1.12.0 (via BOM) |
-| Material 3 stable | 1.4.0 (via BOM, non-expressive usage only) |
-| Material 3 Expressive track | 1.5.0-alpha26 (required override, see below) |
+| Compose BOM | 2026.12.00 |
+| Compose UI stable line | 1.13.1 (via BOM) |
+| Material 3 | 1.5.0 (via BOM; the Expressive APIs are public from this version on) |
 
-### Compose BOM as the single pin, with one required override
+### Compose BOM as the single pin
 
-Compose artifacts are pinned through `androidx.compose:compose-bom:2026.08.00`, which
-resolves `compose-ui 1.12.0` and `compose-material3 1.4.0` as a tested pair. Individual
-Compose artifact versions must not be pinned alongside the BOM, with the one exception below.
+Compose artifacts are pinned through `androidx.compose:compose-bom:2026.12.00`, which
+resolves `compose-ui 1.13.1` and `compose-material3 1.5.0` as a tested pair. Individual
+Compose artifact versions must not be pinned alongside the BOM.
 
-### Material 3 Expressive requires the alpha override
+### Material 3 Expressive: history and current state
 
-Confirmed by compiler error, not just a decompiled signature check: in `material3 1.4.0`
-(stable), `MotionScheme`, `MotionScheme.expressive()` and `ExperimentalMaterial3ExpressiveApi`
-are Kotlin-`internal` (visible in bytecode as name-mangled, e.g. `expressive$material3()`) and
+Until `material3 1.5.0`, Material 3 Expressive was not usable from application code. Confirmed
+by compiler error, not just a decompiled signature check: in `material3 1.4.0` (stable),
+`MotionScheme`, `MotionScheme.expressive()` and `ExperimentalMaterial3ExpressiveApi` are
+Kotlin-`internal` (visible in bytecode as name-mangled, e.g. `expressive$material3()`) and
 cannot be called from application code. `MaterialExpressiveTheme` itself is public but takes an
 inaccessible `MotionScheme` parameter, so it cannot be used either. An earlier verification
 pass in this project incorrectly treated the presence of these symbols in the decompiled
-bytecode as proof of public access; it was wrong, and this note supersedes it.
+bytecode as proof of public access; it was wrong, and this note supersedes it. The project
+therefore overrode `material3` to `1.5.0-alpha26` alongside the BOM.
 
-Everything §6 needs is available starting at `material3 1.5.0-alpha26`: `MaterialExpressiveTheme`,
-`MotionScheme.expressive()`, `ShortNavigationBar`, `WideNavigationRail`, plus `ButtonGroup`,
-`FloatingToolbar`, `LoadingIndicator`, `SplitButton` and `FloatingActionButtonMenu`.
+Current state: `material3 1.5.0` is stable and BOM 2026.12.00 manages it, so everything §6
+needs is public through the BOM alone: `MaterialExpressiveTheme`, `MotionScheme.expressive()`,
+`ShortNavigationBar`, `WideNavigationRail`, plus `ButtonGroup`, `FloatingToolbar`,
+`LoadingIndicator`, `SplitButton` and `FloatingActionButtonMenu`. `gradle/libs.versions.toml`
+still pins `material3` explicitly to the same `1.5.0`, which currently has no effect; it can be
+dropped at the next dependency pass so that the BOM is the only pin.
 
-Policy: override `androidx.compose.material3:material3` to `1.5.0-alpha26` alongside the BOM
-(the BOM otherwise governs every other Compose artifact). Isolate all Material 3 Expressive
-usage behind `core/designsystem` so the alpha dependency and any future API churn stay
-contained there. Re-evaluate this override at every Compose BOM bump: drop it the moment a
-stable material3 release exposes these APIs publicly.
+Policy: keep all Material 3 Expressive usage behind `core/designsystem` so that future API
+churn stays contained there. Re-evaluate any explicit `material3` override at every Compose
+BOM bump.
 
-### Why Gradle 9.5.0 instead of 9.6.0?
+### Gradle version
 
-Gradle 9.6.0 exists, but the Kotlin 2.4.10 documentation currently identifies Gradle 9.5.0 as the highest fully supported version, and AGP 9.3 also uses Gradle 9.5.0 as its default compatibility baseline.
-
-Therefore:
+The wrapper (`gradle/wrapper/gradle-wrapper.properties`) is pinned to Gradle 9.9.4. AGP 9.5.3 and Kotlin 2.5.0 build with it; build, unit tests and lint were checked on 2026-12-17. The original rule still applies:
 
 > Prefer the newest fully supported combination over the newest independent version number.
 

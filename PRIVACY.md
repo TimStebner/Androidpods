@@ -1,6 +1,6 @@
 # Androidpods Privacy Policy
 
-Last updated: 2026-08-18
+Last updated: 2026-12-17
 
 Androidpods processes AirPods and Android device information locally on the user's device. The app has no user accounts, advertising, analytics, telemetry service, or `INTERNET` permission, and it does not collect, sell, share, or upload personal data.
 
@@ -16,7 +16,7 @@ Androidpods does not use Bluetooth scanning to derive location and does not requ
 
 ## Permissions
 
-Androidpods requests Bluetooth permissions for device association and communication. Notification and phone permissions are optional and are requested only for their corresponding features.
+Androidpods requests Bluetooth permissions for device association and communication. Notification and phone permissions are optional and are requested only for their corresponding features. The optional battery Live Update (a battery chip in the status bar) uses Android's `POST_PROMOTED_NOTIFICATIONS` permission; it only changes how the local battery notification is displayed and does not send any data.
 
 ## Data deletion
 

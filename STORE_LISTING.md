@@ -66,5 +66,7 @@ AdaptPods is not affiliated with, endorsed by or sponsored by Apple Inc. or Goog
 - Bluetooth permissions support Companion Device Manager association and local AAP transport.
 - Phone permissions support optional answer/decline head gestures; no audio, numbers, contacts,
   or call history are recorded.
+- `POST_PROMOTED_NOTIFICATIONS` supports the optional Live Update chip (battery level in the
+  status bar) for the local battery notification; no data leaves the device.
 - `HiddenApiBypass` is used for the non-SDK Classic L2CAP socket required by AAP. A rejected
   non-SDK or permission review is a hard Play release blocker.
