@@ -84,12 +84,12 @@ class AirPodsTileService : TileService() {
             } else {
                 tile.subtitle = getString(R.string.tile_connected_no_battery)
             }
-            tile.icon = Icon.createWithResource(this, R.drawable.ic_airpods_case)
+            tile.icon = Icon.createWithResource(this, R.drawable.ic_tile)
         } else {
             tile.state = Tile.STATE_INACTIVE
             tile.label = getString(R.string.app_name)
             tile.subtitle = getString(R.string.tile_disconnected)
-            tile.icon = Icon.createWithResource(this, R.drawable.ic_airpods_case)
+            tile.icon = Icon.createWithResource(this, R.drawable.ic_tile)
         }
 
         tile.updateTile()
