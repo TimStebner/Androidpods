@@ -165,13 +165,13 @@
     <string name="settings_logging_desc">Log AAP packet events to Android logcat for troubleshooting.</string>
     <string name="settings_about_header">About</string>
     <string name="settings_version_title">Version</string>
-    <string name="settings_version_value">0.1.0-alpha</string>
     <string name="settings_license_title">License</string>
     <string name="settings_privacy_policy">Privacy Policy</string>
     <string name="settings_subtitle">Preferences &amp; Diagnostics</string>
     <string name="settings_probe_cache_desc">Cached results for classic L2CAP PSM 0x1001.</string>
     <string name="settings_probe_cache_reset">Reset</string>
     <string name="settings_license_value">GPL-3.0</string>
+    <string name="settings_android_robot_attribution">The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License (creativecommons.org/licenses/by/3.0). Android is a trademark of Google LLC.</string>
 
     <!-- Spatial motion -->
     <string name="spatial_start_motion_stream">Start Motion Stream</string>

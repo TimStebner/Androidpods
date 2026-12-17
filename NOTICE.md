@@ -13,6 +13,7 @@ file is the project-wide index; it does not replace those per-file notices.
 | Project | License | Scope of use |
 |---|---|---|
 | [LibrePods](https://github.com/kavishdevar/librepods) (commit `790e3963451002a3aabf8dcd71d40c635724176a`) | GPL-3.0-or-later | AAP packet field layouts and session-start handshake sequence, adapted into `core.airpods.AapPacketDecoder` and `core.airpods.AapSession`. Verified against this project's own real-hardware capture, not trusted blindly. |
+| [Android robot](https://developer.android.com/distribute/marketing-tools/brand-guidelines) by Google | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Modified: the robot head in the app icon (launcher icon, themed-icon layer) and the Quick Settings tile glyph. The attribution text is shown under Settings → About. "Android" is a trademark of Google LLC. |
 | [Inigo Quilez, distance functions and normals](https://iquilezles.org/articles/distfunctions/) | MIT, copyright Inigo Quilez (stated for all code snippets on [iquilezles.org/articles](https://iquilezles.org/articles/)) | Standard signed-distance formulas (capsule/segment, ellipsoid, rounded cylinder, smooth blend, tetrahedron normal) in the AGSL shaders of `core.designsystem.AirPodsShaders`. |
 
 ## Runtime dependencies

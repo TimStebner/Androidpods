@@ -372,6 +372,11 @@ internal fun SettingsScreenContent(
                 ) {
                     Text(text = stringResource(R.string.settings_privacy_policy))
                 }
+                Text(
+                    text = stringResource(R.string.settings_android_robot_attribution),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
 
