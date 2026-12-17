@@ -10,9 +10,10 @@ Androidpods brings battery information, ear detection, head gestures, widgets, n
 
 <br>
 
+[![Release](https://img.shields.io/github/v/release/TimStebner/Androidpods?include_prereleases&label=release)](https://github.com/TimStebner/Androidpods/releases)
 ![Android](https://img.shields.io/badge/Android-16%2B-3DDC84?logo=android&logoColor=white)
 ![Target](https://img.shields.io/badge/Target-Android%2017-3DDC84)
-![Kotlin](https://img.shields.io/badge/Kotlin-2.4.10-7F52FF?logo=kotlin&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.5.0-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack-Compose-4285F4?logo=jetpackcompose&logoColor=white)
 ![Material 3](https://img.shields.io/badge/Material%203-Expressive-6750A4)
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
@@ -265,7 +266,7 @@ Androidpods is designed to work locally.
 
 See the full [Privacy Policy](PRIVACY.md).
 
-The current release assessment and readiness are documented in the [Security, Performance and Deployment Review](SECURITY_PERFORMANCE_REVIEW.md). All performance and lifecycle gates have been addressed for the Release Candidate (`v0.1.0`).
+The release assessment for `v0.1.0` (as of 18 August 2026) is documented in the [Security, Performance and Deployment Review](SECURITY_PERFORMANCE_REVIEW.md). It has not been repeated for `v0.2.0-alpha`.
 
 It does **not** require:
 
@@ -284,6 +285,7 @@ The current application manifest also does not request Android's `INTERNET` perm
 Optional permissions are only requested for features that need them, such as:
 
 - notifications
+- showing the battery level as a Live Update chip in the status bar (`POST_PROMOTED_NOTIFICATIONS`)
 - reading phone state for incoming-call gestures
 - answering phone calls through head gestures
 
@@ -301,23 +303,30 @@ Optional permissions are only requested for features that need them, such as:
 
 No root access is required.
 
+### Installation
+
+Download the latest APK from the [Releases](https://github.com/TimStebner/Androidpods/releases) page and install it. All builds are currently alpha builds.
+
+> **Updating from `v0.1.0-alpha`:** `v0.2.0-alpha` is signed with a new key, so Android will not install it over the old version. Uninstall `v0.1.0-alpha` first. The same applies when switching between the GitHub APK and a Google Play build.
+
 ### To build Androidpods
 
 - **JDK 21**
-- **Android SDK 37**
+- **Android SDK 37 with minor API level 2** (Android 17 QPR, API 37.2)
 - Android Studio or compatible Gradle environment
 
 Current project baseline:
 
 | Component | Version |
 |---|---|
-| Android Gradle Plugin | 9.3.1 |
-| Kotlin | 2.4.10 |
-| compileSdk | 37 |
+| Gradle | 9.9.4 |
+| Android Gradle Plugin | 9.5.3 |
+| Kotlin | 2.5.0 |
+| compileSdk | 37 (minor API level 2, API 37.2) |
 | targetSdk | 37 |
 | minSdk | 36 |
-| Compose BOM | 2026.08.00 |
-| Material 3 Expressive | 1.5.0-alpha26 |
+| Compose BOM | 2026.12.00 |
+| Material 3 Expressive | 1.5.0 |
 
 ---
 
@@ -396,9 +405,7 @@ Production code intentionally remains in the single Gradle `app` module. The sep
 
 ## Current Status
 
-Androidpods is currently a **release candidate**. Publication remains gated by the signed-artifact,
-hardware-benchmark, Play pre-launch, permission-policy, and non-SDK API checks documented in the
-release review.
+Androidpods is currently in **alpha**. The latest build is [`v0.2.0-alpha`](https://github.com/TimStebner/Androidpods/releases/tag/v0.2.0-alpha), published as a signed APK on GitHub Releases. Distribution on Google Play is still being prepared; the hardware-benchmark, Play pre-launch, permission-policy and non-SDK API checks from the release review remain open.
 
 Milestones 0–7, the Material 3 Expressive redesign, battery pop-up and the current performance/battery optimization pass are implemented.
 
@@ -475,6 +482,8 @@ Androidpods is an independent open-source project.
 It is **not affiliated with, endorsed by, sponsored by, or associated with Apple Inc.**
 
 Apple, AirPods, AirPods Pro, AirPods Max, Find My and related trademarks are property of Apple Inc.
+
+Android is a trademark of Google LLC. The Android robot in the app icon is reproduced or modified from work created and shared by Google and used according to terms described in the [Creative Commons 3.0 Attribution License](https://creativecommons.org/licenses/by/3.0/). See [`NOTICE.md`](NOTICE.md).
 
 ---
 
