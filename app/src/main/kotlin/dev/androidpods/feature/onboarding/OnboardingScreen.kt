@@ -15,7 +15,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -60,10 +59,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.androidpods.app.R
 import dev.androidpods.core.bluetooth.AirPodsAssociationManager
@@ -76,6 +77,7 @@ import dev.androidpods.core.designsystem.AndroidpodsTheme
 import dev.androidpods.core.designsystem.MorphingShapeHero
 import dev.androidpods.core.designsystem.StatusBarScrim
 import dev.androidpods.core.designsystem.androidpodsSpatialSpec
+import dev.androidpods.core.designsystem.calculateResponsiveMetrics
 import dev.androidpods.core.designsystem.rememberAppHaptics
 
 /**
@@ -132,41 +134,80 @@ fun OnboardingScreen(onAssociated: () -> Unit, modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.surface,
     ) { padding ->
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
         ) {
+            val fontScale = LocalDensity.current.fontScale
+            val metrics = remember(maxHeight, maxWidth, fontScale) {
+                calculateResponsiveMetrics(
+                    availableHeightDp = maxHeight.value,
+                    availableWidthDp = maxWidth.value,
+                    fontScale = fontScale,
+                )
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(scrollState)
-                    .statusBarsPadding()
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                    .then(
+                        if (metrics.allowOnboardingScroll) {
+                            Modifier.verticalScroll(scrollState)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .padding(
+                        horizontal = metrics.onboardingHorizontalPadding,
+                        vertical = metrics.onboardingVerticalPadding,
+                    ),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(metrics.onboardingVerticalPadding * 0.5f))
 
                 // 1. Centerpiece: Expressive Shape Morphing Hero with AirPods Illustration
-                MorphingShapeHero(
-                    sizeDp = 220.dp,
-                    haptics = haptics,
-                ) {
-                    AirPodsIllustration(
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        pulsing = isPairing,
-                        modifier = Modifier.size(136.dp),
-                    )
+                if (metrics.allowOnboardingScroll) {
+                    MorphingShapeHero(
+                        sizeDp = metrics.onboardingHeroSize,
+                        haptics = haptics,
+                    ) {
+                        AirPodsIllustration(
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            pulsing = isPairing,
+                            modifier = Modifier.size(metrics.onboardingIllustrationSize),
+                        )
+                    }
+                } else {
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val fittedHeroSize = minOf(metrics.onboardingHeroSize, maxHeight)
+                            .coerceAtLeast(96.dp)
+                        MorphingShapeHero(
+                            sizeDp = fittedHeroSize,
+                            haptics = haptics,
+                        ) {
+                            AirPodsIllustration(
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                pulsing = isPairing,
+                                modifier = Modifier.size(fittedHeroSize * 0.62f),
+                            )
+                        }
+                    }
                 }
 
                 Text(
                     text = stringResource(R.string.onboarding_tap_morph_hint),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    modifier = Modifier.padding(top = 8.dp),
+                    modifier = Modifier.padding(top = metrics.onboardingCardGap * 0.8f),
                 )
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(metrics.onboardingSectionGap))
 
             // 2. Bold Headline & Subtitle
             Text(
@@ -176,7 +217,7 @@ fun OnboardingScreen(onAssociated: () -> Unit, modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.onSurface,
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(metrics.onboardingCardGap * 0.8f))
 
             Text(
                 text = stringResource(R.string.onboarding_tagline),
@@ -186,52 +227,64 @@ fun OnboardingScreen(onAssociated: () -> Unit, modifier: Modifier = Modifier) {
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(metrics.onboardingSectionGap))
 
             // 3. Expressive Feature Showcase Highlights
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(metrics.onboardingCardGap),
                 maxItemsInEachRow = 2,
             ) {
                 FeaturePill(
                     icon = Icons.Outlined.GraphicEq,
                     title = stringResource(R.string.onboarding_feature_spatial),
                     subtitle = stringResource(R.string.onboarding_feature_spatial_desc),
+                    cardPadding = metrics.onboardingCardPadding,
+                    iconBadgeSize = metrics.onboardingCardIconSize,
+                    innerGap = metrics.onboardingCardGap,
                     modifier = Modifier.weight(1f),
                 )
                 FeaturePill(
                     icon = Icons.Outlined.BatteryChargingFull,
                     title = stringResource(R.string.onboarding_feature_battery),
                     subtitle = stringResource(R.string.onboarding_feature_battery_desc),
+                    cardPadding = metrics.onboardingCardPadding,
+                    iconBadgeSize = metrics.onboardingCardIconSize,
+                    innerGap = metrics.onboardingCardGap,
                     modifier = Modifier.weight(1f),
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(metrics.onboardingCardGap))
 
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(metrics.onboardingCardGap),
                 maxItemsInEachRow = 2,
             ) {
                 FeaturePill(
                     icon = Icons.Outlined.Call,
                     title = stringResource(R.string.onboarding_feature_gestures),
                     subtitle = stringResource(R.string.onboarding_feature_gestures_desc),
+                    cardPadding = metrics.onboardingCardPadding,
+                    iconBadgeSize = metrics.onboardingCardIconSize,
+                    innerGap = metrics.onboardingCardGap,
                     modifier = Modifier.weight(1f),
                 )
                 FeaturePill(
                     icon = Icons.AutoMirrored.Outlined.VolumeUp,
                     title = stringResource(R.string.onboarding_feature_findmy),
                     subtitle = stringResource(R.string.onboarding_feature_findmy_desc),
+                    cardPadding = metrics.onboardingCardPadding,
+                    iconBadgeSize = metrics.onboardingCardIconSize,
+                    innerGap = metrics.onboardingCardGap,
                     modifier = Modifier.weight(1f),
                 )
             }
 
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(metrics.onboardingActionGap))
 
             // 4. Action Dock & State Handling
             when {
@@ -319,7 +372,7 @@ fun OnboardingScreen(onAssociated: () -> Unit, modifier: Modifier = Modifier) {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(56.dp),
+                            .height(metrics.onboardingButtonHeight),
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
@@ -366,7 +419,7 @@ fun OnboardingScreen(onAssociated: () -> Unit, modifier: Modifier = Modifier) {
                         enabled = !isPairing,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(56.dp),
+                            .height(metrics.onboardingButtonHeight),
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
@@ -424,7 +477,7 @@ fun OnboardingScreen(onAssociated: () -> Unit, modifier: Modifier = Modifier) {
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(metrics.onboardingVerticalPadding))
         }
 
         StatusBarScrim(
@@ -445,6 +498,9 @@ private fun FeaturePill(
     title: String,
     subtitle: String,
     modifier: Modifier = Modifier,
+    cardPadding: Dp = 14.dp,
+    iconBadgeSize: Dp = 36.dp,
+    innerGap: Dp = 10.dp,
 ) {
     Card(
         modifier = modifier,
@@ -454,23 +510,23 @@ private fun FeaturePill(
         ),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(cardPadding),
         ) {
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(iconBadgeSize),
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier
-                        .padding(8.dp)
-                        .size(20.dp),
+                        .padding(iconBadgeSize * 0.22f)
+                        .size(iconBadgeSize * 0.56f),
                 )
             }
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(innerGap))
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),

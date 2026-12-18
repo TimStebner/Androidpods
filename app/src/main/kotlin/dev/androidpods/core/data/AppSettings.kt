@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.androidpods.core.data
 
+import androidx.compose.runtime.Immutable
 import dev.androidpods.core.airpods.HoldDuration
 import dev.androidpods.core.airpods.PressSpeed
 
@@ -17,6 +18,7 @@ private const val DEFAULT_POPUP_DURATION = 8
 // Only an offered value counts: 0 would mean a pop-up that never closes.
 fun popupDurationOrDefault(stored: Int?): Int = stored?.takeIf { it in POPUP_DURATION_CHOICES } ?: DEFAULT_POPUP_DURATION
 
+@Immutable
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = true,

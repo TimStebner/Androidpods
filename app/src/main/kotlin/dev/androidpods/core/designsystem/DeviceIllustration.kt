@@ -1,34 +1,48 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.androidpods.core.designsystem
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import android.graphics.RuntimeShader
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.androidpods.core.airpods.AirPodsCapabilities
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Resolves the [AirPodsGeneration] from [AirPodsCapabilities.modelName].
@@ -47,7 +61,7 @@ val AirPodsCapabilities.generation: AirPodsGeneration
  *
  * Dynamically displays the exact hardware silhouette (AirPods 4, AirPods Pro,
  * AirPods 1-2, AirPods 3, AirPods Max) corresponding to the connected device,
- * with smooth entrance physics and subtle ambient breathing pulse.
+ * using cached paths/brushes (`drawWithCache`) and a ~30 FPS lifecycle-aware 3D stereo hover.
  */
 @Composable
 fun AirPodsIllustration(
@@ -56,121 +70,195 @@ fun AirPodsIllustration(
     pulsing: Boolean = false,
     generation: AirPodsGeneration = AirPodsGeneration.GEN_4,
     accentTint: Color = tint.copy(alpha = 0.65f),
+    isAudioPlaying: Boolean = false,
+    externalTimeSec: State<Float>? = null,
 ) {
     val reduceMotion = androidpodsReduceMotion()
-    val pulse: androidx.compose.runtime.State<Float>?
-    if (pulsing && !reduceMotion) {
-        val transition = rememberInfiniteTransition(label = "airpods-illustration-pulse")
-        pulse = transition.animateFloat(
-            initialValue = 0.94f,
-            targetValue = 1.02f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1000, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "airpods-illustration-pulse-value",
-        )
-    } else {
-        pulse = null
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val timeSecState = remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(pulsing, reduceMotion, lifecycleOwner, externalTimeSec) {
+        if (externalTimeSec != null || !pulsing || reduceMotion) {
+            timeSecState.floatValue = 0f
+            return@LaunchedEffect
+        }
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var lastNanos = System.nanoTime()
+            while (isActive) {
+                delay(33L)
+                val now = System.nanoTime()
+                val dtSec = ((now - lastNanos).coerceIn(0L, 100_000_000L)) / 1_000_000_000f
+                lastNanos = now
+                timeSecState.floatValue += dtSec
+            }
+        }
     }
 
-    val leftPath = remember { Path() }
-    val rightPath = remember { Path() }
-    val tipLeftPath = remember { Path() }
-    val tipRightPath = remember { Path() }
+    val activeTimeState = externalTimeSec ?: timeSecState
 
-    Canvas(
+    if (generation == AirPodsGeneration.GEN_4) {
+        AirPods4StereoPair(
+            pulsing = pulsing && !reduceMotion,
+            isAudioPlaying = isAudioPlaying,
+            timeSecState = activeTimeState,
+            modifier = modifier,
+        )
+        return
+    }
+
+    Box(
         modifier
             .size(136.dp)
             .graphicsLayer {
-                val scale = pulse?.value ?: 1f
-                scaleX = scale
-                scaleY = scale
+                if (pulsing && !reduceMotion) {
+                    val phase = activeTimeState.value * (2.0 * PI / 3.0).toFloat()
+                    val s = sin(phase)
+                    val scale = 1f + 0.025f * s
+                    scaleX = scale
+                    scaleY = scale
+                    translationY = -2.5.dp.toPx() * s
+                }
+            }
+            .drawWithCache {
+                val leftPath = Path()
+                val rightPath = Path()
+                val tipLeftPath = Path()
+                val tipRightPath = Path()
+
+                onDrawBehind {
+                    when (generation) {
+                        AirPodsGeneration.GEN_4 -> Unit
+                        AirPodsGeneration.PRO -> drawAirPodPairPro(tint, accentTint, leftPath, rightPath, tipLeftPath, tipRightPath)
+                        AirPodsGeneration.GEN_1_2 -> drawAirPodPairGen1(tint, accentTint, leftPath, rightPath)
+                        AirPodsGeneration.GEN_3 -> drawAirPodPairGen3(tint, accentTint, leftPath, rightPath)
+                        AirPodsGeneration.MAX -> drawAirPodsMaxSilhouette(tint, accentTint, leftPath)
+                    }
+                }
             },
-    ) {
-        when (generation) {
-            AirPodsGeneration.GEN_4 -> drawAirPodPairGen4(tint, accentTint, leftPath, rightPath)
-            AirPodsGeneration.PRO -> drawAirPodPairPro(tint, accentTint, leftPath, rightPath, tipLeftPath, tipRightPath)
-            AirPodsGeneration.GEN_1_2 -> drawAirPodPairGen1(tint, accentTint, leftPath, rightPath)
-            AirPodsGeneration.GEN_3 -> drawAirPodPairGen3(tint, accentTint, leftPath, rightPath)
-            AirPodsGeneration.MAX -> drawAirPodsMaxSilhouette(tint, accentTint, leftPath)
-        }
-    }
+    )
 }
 
-/**
- * Draws a mirrored pair of AirPods 4 with compact stems, acoustic cavity, and port notch.
- */
-private fun DrawScope.drawAirPodPairGen4(primaryColor: Color, accentColor: Color, leftPath: Path, rightPath: Path) {
-    val w = size.width
-    val h = size.height
+// Real AirPods 4 finish matching the battery pop-up (white body, dark acoustic mesh)
+private val AIRPOD_4_SHELL = Color(0xFFF3F4F6)
+private val AIRPOD_4_MESH = Color(0xFF24262B)
 
-    // Left Bud
-    drawSingleAirPodGen4(primaryColor, accentColor, isLeft = true, offsetCenterX = w * 0.34f, headPath = leftPath)
-    // Right Bud
-    drawSingleAirPodGen4(primaryColor, accentColor, isLeft = false, offsetCenterX = w * 0.66f, headPath = rightPath)
-}
-
-private fun DrawScope.drawSingleAirPodGen4(
-    primaryColor: Color,
-    accentColor: Color,
-    isLeft: Boolean,
-    offsetCenterX: Float,
-    headPath: Path,
+@Composable
+private fun AirPods4StereoPair(
+    pulsing: Boolean,
+    isAudioPlaying: Boolean,
+    timeSecState: State<Float>,
+    modifier: Modifier = Modifier,
 ) {
-    val w = size.width
-    val h = size.height
-    val stemWidth = w * 0.12f
-    val stemHeight = h * 0.38f
-    val stemLeft = if (isLeft) offsetCenterX - stemWidth * 0.1f else offsetCenterX - stemWidth * 0.9f
-    val stemTop = h * 0.44f
-
-    drawRoundRect(
-        color = primaryColor,
-        topLeft = Offset(stemLeft, stemTop),
-        size = Size(stemWidth, stemHeight),
-        cornerRadius = CornerRadius(stemWidth / 2f, stemWidth / 2f),
-    )
-
-    // Pod head
-    headPath.rewind()
-    if (isLeft) {
-        headPath.moveTo(stemLeft + stemWidth * 0.95f, stemTop + stemHeight * 0.12f)
-        headPath.cubicTo(
-            stemLeft + stemWidth * 0.95f, h * 0.16f,
-            offsetCenterX - w * 0.22f, h * 0.18f,
-            offsetCenterX - w * 0.22f, h * 0.38f,
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AirPod4StereoBud(
+            isLeft = true,
+            pulsing = pulsing,
+            isAudioPlaying = isAudioPlaying,
+            timeSecState = timeSecState,
+            modifier = Modifier
+                .weight(1f)
+                .aspectRatio(0.84f),
         )
-        headPath.cubicTo(
-            offsetCenterX - w * 0.22f, h * 0.52f,
-            stemLeft - w * 0.04f, stemTop + stemHeight * 0.24f,
-            stemLeft + stemWidth * 0.25f, stemTop + stemHeight * 0.12f,
+        AirPod4StereoBud(
+            isLeft = false,
+            pulsing = pulsing,
+            isAudioPlaying = isAudioPlaying,
+            timeSecState = timeSecState,
+            modifier = Modifier
+                .weight(1f)
+                .aspectRatio(0.84f),
         )
-        headPath.close()
-    } else {
-        headPath.moveTo(stemLeft + stemWidth * 0.05f, stemTop + stemHeight * 0.12f)
-        headPath.cubicTo(
-            stemLeft + stemWidth * 0.05f, h * 0.16f,
-            offsetCenterX + w * 0.22f, h * 0.18f,
-            offsetCenterX + w * 0.22f, h * 0.38f,
-        )
-        headPath.cubicTo(
-            offsetCenterX + w * 0.22f, h * 0.52f,
-            stemLeft + stemWidth + w * 0.04f, stemTop + stemHeight * 0.24f,
-            stemLeft + stemWidth * 0.75f, stemTop + stemHeight * 0.12f,
-        )
-        headPath.close()
     }
-    drawPath(headPath, color = primaryColor, style = Fill)
+}
 
-    // Acoustic port notch
-    val portX = if (isLeft) offsetCenterX - w * 0.16f else offsetCenterX + w * 0.04f
-    drawRoundRect(
-        color = accentColor,
-        topLeft = Offset(portX, h * 0.28f),
-        size = Size(w * 0.12f, h * 0.08f),
-        cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx()),
-    )
+@Composable
+private fun AirPod4StereoBud(
+    isLeft: Boolean,
+    pulsing: Boolean,
+    isAudioPlaying: Boolean,
+    timeSecState: State<Float>,
+    modifier: Modifier = Modifier,
+) {
+    val phaseOffset = if (isLeft) 0f else 1.15f
+    val baseStaggerDp = if (isLeft) 2.dp else (-2).dp
+    val dir = if (isLeft) 1f else -1f
+    val baseYaw = if (isLeft) -18f else 18f
+
+    val shader = remember { RuntimeShader(AIRPOD_SHADER) }
+    val brush = remember(shader) { ShaderBrush(shader) }
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Canvas(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .graphicsLayer {
+                    val baseY = baseStaggerDp.toPx()
+                    if (pulsing) {
+                        val t = timeSecState.value
+                        val phase = t * (2.0 * PI / 3.4).toFloat() + phaseOffset
+                        val wave = sin(phase)
+                        translationY = baseY - 2.8.dp.toPx() * wave
+                        if (isAudioPlaying) {
+                            val beat = 1f + 0.022f * abs(sin(t * 5.2f + phaseOffset * 0.5f))
+                            scaleX = beat
+                            scaleY = beat
+                        }
+                    } else {
+                        translationY = baseY
+                    }
+                },
+        ) {
+            val t = if (pulsing) timeSecState.value else 0f
+            val phase = t * (2.0 * PI / 3.4).toFloat() + phaseOffset
+            val yawDeg = baseYaw + if (pulsing) 9f * dir * sin(phase * 0.85f) else 0f
+            val pitchDeg = -4f + if (pulsing) 5f * cos(phase * 0.72f) else 0f
+
+            shader.setFloatUniform("resolution", size.width, size.height)
+            shader.setFloatUniform("yaw", (yawDeg * (PI / 180.0)).toFloat())
+            shader.setFloatUniform("pitch", (pitchDeg * (PI / 180.0)).toFloat())
+            shader.setFloatUniform("mirror", if (isLeft) 1f else -1f)
+            shader.setColorUniform("bodyColor", AIRPOD_4_SHELL.toArgb())
+            shader.setColorUniform("meshColor", AIRPOD_4_MESH.toArgb())
+            drawRect(brush)
+        }
+
+        // Soft breathing ground shadow beneath each bud
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(0.42f)
+                .height(6.dp)
+                .graphicsLayer {
+                    if (pulsing) {
+                        val phase = timeSecState.value * (2.0 * PI / 3.4).toFloat() + phaseOffset
+                        val wave = sin(phase)
+                        val s = 1f - 0.12f * wave
+                        scaleX = s
+                        scaleY = s
+                        alpha = 0.16f - 0.05f * wave
+                    } else {
+                        alpha = 0.14f
+                    }
+                }
+                .drawWithCache {
+                    val shadowBrush = Brush.radialGradient(
+                        colors = listOf(Color.Black, Color.Transparent),
+                        center = Offset(size.width / 2f, size.height / 2f),
+                        radius = size.width * 0.5f,
+                    )
+                    onDrawBehind {
+                        drawOval(brush = shadowBrush)
+                    }
+                },
+        )
+    }
 }
 
 /**

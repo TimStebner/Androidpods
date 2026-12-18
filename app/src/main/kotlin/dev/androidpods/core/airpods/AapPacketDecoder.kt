@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.androidpods.core.airpods
 
+import androidx.compose.runtime.Immutable
+
 // Field layouts (opcodes, byte offsets, NUL-delimited string framing) adapted from LibrePods
 // (GPL-3.0-or-later), files Packets.kt and AACPManager.kt, commit
 // 790e3963451002a3aabf8dcd71d40c635724176a:
@@ -12,10 +14,13 @@ package dev.androidpods.core.airpods
 
 enum class BatteryChargeStatus { CHARGING, NOT_CHARGING, DISCONNECTED, OPTIMIZED_CHARGING }
 
+@Immutable
 data class BatteryComponentState(val level: Int, val status: BatteryChargeStatus)
 
+@Immutable
 data class BatteryState(val left: BatteryComponentState, val right: BatteryComponentState, val case: BatteryComponentState)
 
+@Immutable
 data class EarDetectionState(val leftInEar: Boolean, val rightInEar: Boolean)
 
 data class AirPodsInformation(

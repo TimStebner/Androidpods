@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -31,17 +32,18 @@ fun StatusBarScrim(
 ) {
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val totalHeight = statusBarHeight + extraHeight
+    val scrimBrush = remember(scrimColor) {
+        Brush.verticalGradient(
+            0.0f to scrimColor.copy(alpha = 0.95f),
+            0.55f to scrimColor.copy(alpha = 0.70f),
+            1.0f to Color.Transparent,
+        )
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(totalHeight)
-            .background(
-                brush = Brush.verticalGradient(
-                    0.0f to scrimColor.copy(alpha = 0.95f),
-                    0.55f to scrimColor.copy(alpha = 0.70f),
-                    1.0f to Color.Transparent,
-                ),
-            ),
+            .background(brush = scrimBrush),
     )
 }

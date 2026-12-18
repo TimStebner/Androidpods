@@ -6,17 +6,17 @@ import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Settings
@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.net.toUri
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,7 +63,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val settingsRepo = AppSettingsRepositoryProvider.get(context)
+    val settingsRepo = remember(context) { AppSettingsRepositoryProvider.get(context) }
     val resetDoneMessage = stringResource(R.string.settings_probe_cache_reset_done)
 
     SettingsScreenContent(
@@ -145,242 +146,259 @@ internal fun SettingsScreenContent(
     onPrivacyPolicyClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scrollState = rememberScrollState()
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .statusBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 16.dp)
-            .padding(bottom = 96.dp),
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 20.dp,
+            end = 20.dp,
+            top = statusBarTop + 16.dp,
+            bottom = 112.dp,
+        ),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        ExpressiveScreenHeader(
-            title = stringResource(R.string.settings_title),
-            subtitle = stringResource(R.string.settings_subtitle),
-            icon = Icons.Default.Settings,
-            iconBadgeColor = MaterialTheme.colorScheme.primaryContainer,
-            iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
+        item(key = "header") {
+            ExpressiveScreenHeader(
+                title = stringResource(R.string.settings_title),
+                subtitle = stringResource(R.string.settings_subtitle),
+                icon = Icons.Default.Settings,
+                iconBadgeColor = MaterialTheme.colorScheme.primaryContainer,
+                iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
 
         // Section 1: Appearance
-        Text(
-            text = stringResource(R.string.settings_appearance_header),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
-            color = MaterialTheme.colorScheme.primary,
-        )
+        item(key = "appearance_header") {
+            Text(
+                text = stringResource(R.string.settings_appearance_header),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        ) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                // Dynamic Color
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
-                        Text(
-                            text = stringResource(R.string.settings_dynamic_color_title),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Text(
-                            text = stringResource(R.string.settings_dynamic_color_desc),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 2.dp),
+        item(key = "appearance_card") {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.extraLarge,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            ) {
+                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    // Dynamic Color
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+                            Text(
+                                text = stringResource(R.string.settings_dynamic_color_title),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_dynamic_color_desc),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                        Switch(
+                            checked = settings.dynamicColor,
+                            onCheckedChange = onDynamicColorChanged,
                         )
                     }
-                    Switch(
-                        checked = settings.dynamicColor,
-                        onCheckedChange = onDynamicColorChanged,
-                    )
-                }
 
-                // Theme Mode
-                Text(
-                    text = stringResource(R.string.settings_theme_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
+                    // Theme Mode
+                    Text(
+                        text = stringResource(R.string.settings_theme_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
 
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    ThemeOptionRow(
-                        label = stringResource(R.string.settings_theme_system),
-                        selected = settings.themeMode == ThemeMode.SYSTEM,
-                        onClick = { onThemeModeSelected(ThemeMode.SYSTEM) },
-                    )
-                    ThemeOptionRow(
-                        label = stringResource(R.string.settings_theme_light),
-                        selected = settings.themeMode == ThemeMode.LIGHT,
-                        onClick = { onThemeModeSelected(ThemeMode.LIGHT) },
-                    )
-                    ThemeOptionRow(
-                        label = stringResource(R.string.settings_theme_dark),
-                        selected = settings.themeMode == ThemeMode.DARK,
-                        onClick = { onThemeModeSelected(ThemeMode.DARK) },
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        ThemeOptionRow(
+                            label = stringResource(R.string.settings_theme_system),
+                            selected = settings.themeMode == ThemeMode.SYSTEM,
+                            onClick = { onThemeModeSelected(ThemeMode.SYSTEM) },
+                        )
+                        ThemeOptionRow(
+                            label = stringResource(R.string.settings_theme_light),
+                            selected = settings.themeMode == ThemeMode.LIGHT,
+                            onClick = { onThemeModeSelected(ThemeMode.LIGHT) },
+                        )
+                        ThemeOptionRow(
+                            label = stringResource(R.string.settings_theme_dark),
+                            selected = settings.themeMode == ThemeMode.DARK,
+                            onClick = { onThemeModeSelected(ThemeMode.DARK) },
+                        )
+                    }
                 }
             }
         }
 
         // Section 2: Notifications
-        Text(
-            text = stringResource(R.string.settings_notifications_header),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.primary,
-        )
+        item(key = "notifications_header") {
+            Text(
+                text = stringResource(R.string.settings_notifications_header),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        ) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                SettingSwitchRow(
-                    title = stringResource(R.string.settings_notif_popup_title),
-                    subtitle = stringResource(R.string.settings_notif_popup_desc),
-                    checked = settings.batteryPopupEnabled,
-                    onCheckedChange = onBatteryPopupChanged,
-                )
-                if (settings.batteryPopupEnabled) {
+        item(key = "notifications_card") {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.extraLarge,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            ) {
+                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     SettingSwitchRow(
-                        title = stringResource(R.string.settings_notif_popup_blur_title),
-                        subtitle = stringResource(R.string.settings_notif_popup_blur_desc),
-                        checked = settings.popupBlurEnabled,
-                        onCheckedChange = onPopupBlurChanged,
+                        title = stringResource(R.string.settings_notif_popup_title),
+                        subtitle = stringResource(R.string.settings_notif_popup_desc),
+                        checked = settings.batteryPopupEnabled,
+                        onCheckedChange = onBatteryPopupChanged,
                     )
-                    PopupDurationRow(
-                        selected = settings.popupDurationSeconds,
-                        onSelected = onPopupDurationSelected,
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    OutlinedButton(
-                        onClick = onPreviewPopup,
-                    ) {
-                        Text(text = stringResource(R.string.settings_notif_popup_preview))
+                    if (settings.batteryPopupEnabled) {
+                        SettingSwitchRow(
+                            title = stringResource(R.string.settings_notif_popup_blur_title),
+                            subtitle = stringResource(R.string.settings_notif_popup_blur_desc),
+                            checked = settings.popupBlurEnabled,
+                            onCheckedChange = onPopupBlurChanged,
+                        )
+                        PopupDurationRow(
+                            selected = settings.popupDurationSeconds,
+                            onSelected = onPopupDurationSelected,
+                        )
                     }
-                }
-                SettingSwitchRow(
-                    title = stringResource(R.string.settings_notif_banner_title),
-                    subtitle = stringResource(R.string.settings_notif_banner_desc),
-                    checked = settings.connectionBannerEnabled,
-                    onCheckedChange = onConnectionBannerChanged,
-                )
-                SettingSwitchRow(
-                    title = stringResource(R.string.settings_notif_battery_title),
-                    subtitle = stringResource(R.string.settings_notif_battery_desc),
-                    checked = settings.batteryNotificationEnabled,
-                    onCheckedChange = onBatteryNotificationChanged,
-                )
-                // The chip is the battery notification itself, so it needs that one.
-                if (settings.batteryNotificationEnabled) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        OutlinedButton(
+                            onClick = onPreviewPopup,
+                        ) {
+                            Text(text = stringResource(R.string.settings_notif_popup_preview))
+                        }
+                    }
                     SettingSwitchRow(
-                        title = stringResource(R.string.settings_notif_chip_title),
-                        subtitle = stringResource(R.string.settings_notif_chip_desc),
-                        checked = settings.batteryChipEnabled,
-                        onCheckedChange = onBatteryChipChanged,
+                        title = stringResource(R.string.settings_notif_banner_title),
+                        subtitle = stringResource(R.string.settings_notif_banner_desc),
+                        checked = settings.connectionBannerEnabled,
+                        onCheckedChange = onConnectionBannerChanged,
                     )
+                    SettingSwitchRow(
+                        title = stringResource(R.string.settings_notif_battery_title),
+                        subtitle = stringResource(R.string.settings_notif_battery_desc),
+                        checked = settings.batteryNotificationEnabled,
+                        onCheckedChange = onBatteryNotificationChanged,
+                    )
+                    // The chip is the battery notification itself, so it needs that one.
+                    if (settings.batteryNotificationEnabled) {
+                        SettingSwitchRow(
+                            title = stringResource(R.string.settings_notif_chip_title),
+                            subtitle = stringResource(R.string.settings_notif_chip_desc),
+                            checked = settings.batteryChipEnabled,
+                            onCheckedChange = onBatteryChipChanged,
+                        )
+                    }
                 }
             }
         }
 
         // Section 3: Diagnostics
-        Text(
-            text = stringResource(R.string.settings_diagnostics_header),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.primary,
-        )
+        item(key = "diagnostics_header") {
+            Text(
+                text = stringResource(R.string.settings_diagnostics_header),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        ) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
-                        Text(
-                            text = stringResource(R.string.settings_probe_cache_title),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        )
-                        Text(
-                            text = stringResource(R.string.settings_probe_cache_desc),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 2.dp),
+        item(key = "diagnostics_card") {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.extraLarge,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            ) {
+                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+                            Text(
+                                text = stringResource(R.string.settings_probe_cache_title),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_probe_cache_desc),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                        OutlinedButton(onClick = onResetProbeCache) {
+                            Text(text = stringResource(R.string.settings_probe_cache_reset))
+                        }
+                    }
+
+                    if (dev.androidpods.app.BuildConfig.DEBUG) {
+                        SettingSwitchRow(
+                            title = stringResource(R.string.settings_logging_title),
+                            subtitle = stringResource(R.string.settings_logging_desc),
+                            checked = settings.protocolLoggingEnabled,
+                            onCheckedChange = onProtocolLoggingChanged,
                         )
                     }
-                    OutlinedButton(onClick = onResetProbeCache) {
-                        Text(text = stringResource(R.string.settings_probe_cache_reset))
-                    }
-                }
-
-                if (dev.androidpods.app.BuildConfig.DEBUG) {
-                    SettingSwitchRow(
-                        title = stringResource(R.string.settings_logging_title),
-                        subtitle = stringResource(R.string.settings_logging_desc),
-                        checked = settings.protocolLoggingEnabled,
-                        onCheckedChange = onProtocolLoggingChanged,
-                    )
                 }
             }
         }
 
         // Section 4: About & Legal
-        Text(
-            text = stringResource(R.string.settings_about_header),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.primary,
-        )
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        ) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(text = stringResource(R.string.settings_version_title), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(text = BuildConfig.VERSION_NAME, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = MaterialTheme.colorScheme.onSurface)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(text = stringResource(R.string.settings_license_title), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(text = stringResource(R.string.settings_license_value), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = MaterialTheme.colorScheme.onSurface)
-                }
-                OutlinedButton(
-                    onClick = onPrivacyPolicyClick,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(text = stringResource(R.string.settings_privacy_policy))
-                }
-                Text(
-                    text = stringResource(R.string.settings_android_robot_attribution),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        item(key = "about_header") {
+            Text(
+                text = stringResource(R.string.settings_about_header),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.primary,
+            )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        item(key = "about_card") {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.extraLarge,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            ) {
+                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(text = stringResource(R.string.settings_version_title), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(text = BuildConfig.VERSION_NAME, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = MaterialTheme.colorScheme.onSurface)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(text = stringResource(R.string.settings_license_title), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(text = stringResource(R.string.settings_license_value), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = MaterialTheme.colorScheme.onSurface)
+                    }
+                    OutlinedButton(
+                        onClick = onPrivacyPolicyClick,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(text = stringResource(R.string.settings_privacy_policy))
+                    }
+                    Text(
+                        text = stringResource(R.string.settings_android_robot_attribution),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
     }
 }
 

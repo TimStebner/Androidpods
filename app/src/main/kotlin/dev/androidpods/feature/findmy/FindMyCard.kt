@@ -30,6 +30,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +54,7 @@ import dev.androidpods.core.designsystem.androidpodsReduceMotion
 fun FindMyCard(
     state: AirPodsState,
     modifier: Modifier = Modifier,
+    isActive: Boolean = true,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val chimePlayer = remember { ChimePlayer(context = context.applicationContext) }
@@ -60,6 +62,12 @@ fun FindMyCard(
     var selectedTarget by remember { mutableStateOf(ChimeTarget.BOTH) }
 
     val isConnected = state.connection is AirPodsTransport.ConnectionState.Connected
+
+    LaunchedEffect(isActive) {
+        if (!isActive) {
+            chimePlayer.stop()
+        }
+    }
 
     DisposableEffect(Unit) {
         onDispose {

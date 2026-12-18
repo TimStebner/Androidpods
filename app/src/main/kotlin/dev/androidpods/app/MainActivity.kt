@@ -24,16 +24,28 @@ import dev.androidpods.feature.onboarding.OnboardingScreen
 import dev.androidpods.core.bluetooth.AirPodsTransport
 import dev.androidpods.core.bluetooth.resumeObservingAssociatedDevices
 import dev.androidpods.core.data.AirPodsRepositoryProvider
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val settings by AppSettingsRepositoryProvider.settings.collectAsStateWithLifecycle()
+            val themeFlow = remember {
+                AppSettingsRepositoryProvider.settings
+                    .map { it.themeMode to it.dynamicColor }
+                    .distinctUntilChanged()
+            }
+            val initialTheme = remember {
+                val current = AppSettingsRepositoryProvider.settings.value
+                current.themeMode to current.dynamicColor
+            }
+            val themeState by themeFlow.collectAsStateWithLifecycle(initialValue = initialTheme)
+            val (themeMode, dynamicColor) = themeState
             AndroidpodsTheme(
-                themeMode = settings.themeMode,
-                dynamicColor = settings.dynamicColor,
+                themeMode = themeMode,
+                dynamicColor = dynamicColor,
             ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),

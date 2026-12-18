@@ -68,17 +68,28 @@ import kotlinx.coroutines.launch
 @Composable
 fun SpatialMotionCard(
     modifier: Modifier = Modifier,
+    isActive: Boolean = true,
 ) {
+    val initialStreamState = remember {
+        val current = AirPodsRepositoryProvider.state.value
+        (current.connection is AirPodsTransport.ConnectionState.Connected) to current.motionStreamActive
+    }
     val streamStateFlow = remember {
         AirPodsRepositoryProvider.state.streamStatusFlow()
     }
     val streamState by streamStateFlow.collectAsStateWithLifecycle(
-        initialValue = false to false,
+        initialValue = initialStreamState,
     )
     val (isConnected, isStreaming) = streamState
 
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
+
+    LaunchedEffect(isActive) {
+        if (!isActive) {
+            AirPodsRepositoryProvider.current?.requestStopMotionStream()
+        }
+    }
 
     // Auto-stop stream reliably on repository process-scope when leaving composable or backgrounding activity
     SpatialMotionStreamLifecycleEffect(

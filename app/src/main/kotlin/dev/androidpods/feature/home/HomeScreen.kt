@@ -6,13 +6,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -21,15 +16,21 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -37,10 +38,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForwardIos
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Face
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Lock
@@ -61,6 +60,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,11 +69,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -93,20 +93,38 @@ import dev.androidpods.core.data.AirPodsRepositoryProvider
 import dev.androidpods.core.data.AirPodsState
 import dev.androidpods.core.data.AppSettingsRepositoryProvider
 import dev.androidpods.core.data.DataStoreTierProbeCache
-import dev.androidpods.core.designsystem.AirPodsGeneration
-import dev.androidpods.core.designsystem.AirPodsGenerationMorphBadge
 import dev.androidpods.core.designsystem.AirPodsIllustration
 import dev.androidpods.core.designsystem.AndroidpodsTheme
 import dev.androidpods.core.designsystem.AudioWaveformVisualizer
 import dev.androidpods.core.designsystem.ExpressiveScreenHeader
-import dev.androidpods.core.designsystem.MorphingBadge
+import dev.androidpods.core.designsystem.FLOATING_NAV_PILL_CLEARANCE_DP
+import dev.androidpods.core.designsystem.ResponsiveMetrics
+import dev.androidpods.core.designsystem.WaveformMode
 import dev.androidpods.core.designsystem.androidpodsReduceMotion
 import dev.androidpods.core.designsystem.androidpodsSpatialSpec
+import dev.androidpods.core.designsystem.calculateResponsiveMetrics
 import dev.androidpods.core.designsystem.generation
 import dev.androidpods.core.designsystem.rememberAppHaptics
 import dev.androidpods.feature.controls.ControlsSection
 import dev.androidpods.feature.notifications.refreshBatteryNotification
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.sin
+
+private var notificationPermissionChecked = false
+
+internal fun AirPodsState.hasSameHomeContentAs(other: AirPodsState): Boolean =
+    connection == other.connection &&
+        capabilities == other.capabilities &&
+        battery == other.battery &&
+        earDetection == other.earDetection &&
+        motionStreamActive == other.motionStreamActive
 
 /**
  * Material 3 Expressive Home Screen (PROJECT.md §6, §9, §10, §11, §19).
@@ -117,10 +135,24 @@ import kotlinx.coroutines.launch
 @Composable
 fun HomeScreen(
     modifier: Modifier = Modifier,
+    isActive: Boolean = true,
+    isAudioPlaying: Boolean = false,
     onNavigateToControls: (ControlsSection) -> Unit = {},
 ) {
-    val state by AirPodsRepositoryProvider.state.collectAsStateWithLifecycle()
-    val settings by AppSettingsRepositoryProvider.settings.collectAsStateWithLifecycle()
+    val initialHomeState = remember { AirPodsRepositoryProvider.state.value }
+    val homeStateFlow = remember {
+        AirPodsRepositoryProvider.state.distinctUntilChanged { previous, next ->
+            previous.hasSameHomeContentAs(next)
+        }
+    }
+    val state by homeStateFlow.collectAsStateWithLifecycle(initialValue = initialHomeState)
+    val initialAutoPause = remember { AppSettingsRepositoryProvider.settings.value.autoPauseEnabled }
+    val autoPauseFlow = remember {
+        AppSettingsRepositoryProvider.settings
+            .map { it.autoPauseEnabled }
+            .distinctUntilChanged()
+    }
+    val autoPauseEnabled by autoPauseFlow.collectAsStateWithLifecycle(initialValue = initialAutoPause)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -128,14 +160,19 @@ fun HomeScreen(
     ) { granted -> if (granted) refreshBatteryNotification(context, state) }
 
     LaunchedEffect(Unit) {
-        if (!hasNotificationPermission(context)) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (!notificationPermissionChecked) {
+            notificationPermissionChecked = true
+            if (!hasNotificationPermission(context)) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
         }
     }
 
     HomeScreenContent(
         state = state,
-        autoPauseActive = settings.autoPauseEnabled,
+        isActive = isActive,
+        isAudioPlaying = isActive && isAudioPlaying,
+        autoPauseActive = autoPauseEnabled,
         onToggleAutoPause = { enabled ->
             scope.launch { AppSettingsRepositoryProvider.get(context).setAutoPause(enabled) }
         },
@@ -154,106 +191,167 @@ fun HomeScreen(
 internal fun HomeScreenContent(
     state: AirPodsState,
     modifier: Modifier = Modifier,
+    isActive: Boolean = true,
+    isAudioPlaying: Boolean = false,
     autoPauseActive: Boolean = true,
     onToggleAutoPause: (Boolean) -> Unit = {},
     onRetry: () -> Unit = {},
     onNavigateToControls: (ControlsSection) -> Unit = {},
 ) {
-    val scrollState = rememberScrollState()
     val haptics = rememberAppHaptics()
     val isConnected = state.connection == AirPodsTransport.ConnectionState.Connected
+    val reduceMotion = androidpodsReduceMotion()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val ambientTimeSec = remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(isConnected, isActive, isAudioPlaying, reduceMotion, lifecycleOwner) {
+        if (!isConnected || !isActive || reduceMotion) {
+            return@LaunchedEffect
+        }
+        val frameDelayMs = if (isAudioPlaying) 16L else 33L
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var lastNanos = System.nanoTime()
+            while (true) {
+                delay(frameDelayMs)
+                val now = System.nanoTime()
+                val dtSec = ((now - lastNanos).coerceIn(0L, 100_000_000L)) / 1_000_000_000f
+                lastNanos = now
+                ambientTimeSec.floatValue += dtSec
+            }
+        }
+    }
 
     val logoInteractionSource = remember { MutableInteractionSource() }
     val isLogoPressed by logoInteractionSource.collectIsPressedAsState()
-    val logoPressScale by animateFloatAsState(
+    val logoPressScaleState = animateFloatAsState(
         targetValue = if (isLogoPressed) 0.88f else 1f,
         animationSpec = androidpodsSpatialSpec(),
         label = "logo-press-scale",
     )
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomClearance = navBarBottom + FLOATING_NAV_PILL_CLEARANCE_DP.dp
+    val fontScale = LocalDensity.current.fontScale
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .padding(bottom = 96.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        // 1. Brand Hero Header with Custom Androidpods App Icon
-        ExpressiveScreenHeader(
-            title = stringResource(R.string.app_name),
-            subtitle = if (isConnected) stringResource(R.string.home_header_connected_subtitle, state.capabilities.modelName) else stringResource(R.string.home_header_disconnected_subtitle),
-            badgeContent = {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color.Transparent,
-                    shadowElevation = 4.dp,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .graphicsLayer {
-                            scaleX = logoPressScale
-                            scaleY = logoPressScale
-                        }
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable(
-                            interactionSource = logoInteractionSource,
-                            indication = null,
-                        ) {
-                            haptics.tick()
-                        },
-                ) {
-                    Image(
-                        painter = painterResource(R.drawable.ic_androidpods_logo),
-                        contentDescription = stringResource(R.string.home_logo_description),
-                        modifier = Modifier.fillMaxSize(),
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val usableHeightDp = (maxHeight - statusBarTop - bottomClearance).value.coerceAtLeast(320f)
+        val metrics = remember(usableHeightDp, maxWidth, fontScale) {
+            calculateResponsiveMetrics(
+                availableHeightDp = usableHeightDp,
+                availableWidthDp = maxWidth.value,
+                fontScale = fontScale,
+            )
+        }
+        val fillHeroToViewport = isConnected && !metrics.allowHomeScroll
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (metrics.allowHomeScroll) {
+                        Modifier.verticalScroll(rememberScrollState())
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(
+                    start = metrics.homeHorizontalPadding,
+                    end = metrics.homeHorizontalPadding,
+                    top = statusBarTop + 6.dp,
+                    bottom = bottomClearance,
+                ),
+            verticalArrangement = Arrangement.spacedBy(metrics.homeItemSpacing),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // 1. Brand Hero Header with Custom Androidpods App Icon
+            ExpressiveScreenHeader(
+                title = stringResource(R.string.app_name),
+                subtitle = if (isConnected) stringResource(R.string.home_header_connected_subtitle, state.capabilities.modelName) else stringResource(R.string.home_header_disconnected_subtitle),
+                verticalPadding = metrics.homeHeaderVerticalPadding,
+                badgeContent = {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0xFF04112A),
+                        shadowElevation = 4.dp,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .graphicsLayer {
+                                val scale = logoPressScaleState.value
+                                scaleX = scale
+                                scaleY = scale
+                            }
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(
+                                interactionSource = logoInteractionSource,
+                                indication = null,
+                            ) {
+                                haptics.tick()
+                            },
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.ic_launcher_foreground),
+                            contentDescription = stringResource(R.string.home_logo_description),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    scaleX = 1.5f
+                                    scaleY = 1.5f
+                                },
+                        )
+                    }
+                },
+                trailingAction = {
+                    ConnectionBadge(
+                        connection = state.connection,
+                        isActive = isActive,
+                        externalTimeSec = ambientTimeSec,
                     )
-                }
-            },
-            trailingAction = {
-                ConnectionBadge(state.connection)
-            },
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // 2. Hero Device Card Container
-        HeroDeviceCard(
-            state = state,
-            onRetry = onRetry,
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // 3. Feature Cards when Connected
-        if (isConnected) {
-            AutoPauseCard(
-                active = autoPauseActive,
-                onToggle = { active ->
-                    haptics.confirm()
-                    onToggleAutoPause(active)
                 },
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            if (state.capabilities.supportsHeadGestures) {
-                HeadGesturesQuickCard(
-                    onClick = { onNavigateToControls(ControlsSection.HEAD_GESTURES) },
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-            }
-
-            SpatialAudioQuickCard(
+            // 2. Hero Device Card Container (flexibly absorbs remaining viewport height above the pill)
+            HeroDeviceCard(
                 state = state,
-                onClick = { onNavigateToControls(ControlsSection.SPATIAL_MOTION) },
-            )
-        } else {
-            // 4. Rich Disconnected / Failed State
-            DisconnectedGuideCard(
-                connection = state.connection,
+                isActive = isActive,
+                isAudioPlaying = isAudioPlaying,
+                ambientTimeSec = ambientTimeSec,
+                metrics = metrics,
+                fillAvailableHeight = fillHeroToViewport,
                 onRetry = onRetry,
+                modifier = if (fillHeroToViewport) Modifier.weight(1f) else Modifier,
             )
+
+            // 3. Feature Cards when Connected
+            if (isConnected) {
+                AutoPauseCard(
+                    active = autoPauseActive,
+                    metrics = metrics,
+                    onToggle = { active ->
+                        haptics.confirm()
+                        onToggleAutoPause(active)
+                    },
+                )
+
+                if (state.capabilities.supportsHeadGestures) {
+                    HeadGesturesQuickCard(
+                        metrics = metrics,
+                        onClick = { onNavigateToControls(ControlsSection.HEAD_GESTURES) },
+                    )
+                }
+
+                SpatialAudioQuickCard(
+                    state = state,
+                    metrics = metrics,
+                    onClick = { onNavigateToControls(ControlsSection.SPATIAL_MOTION) },
+                )
+            } else {
+                // 4. Rich Disconnected / Failed State
+                DisconnectedGuideCard(
+                    connection = state.connection,
+                    cardPadding = metrics.homeHeroCardPadding,
+                    onRetry = onRetry,
+                )
+            }
         }
     }
 }
@@ -265,13 +363,19 @@ internal fun HomeScreenContent(
 @Composable
 private fun HeroDeviceCard(
     state: AirPodsState,
+    isActive: Boolean,
+    isAudioPlaying: Boolean,
+    ambientTimeSec: androidx.compose.runtime.State<Float>,
+    metrics: ResponsiveMetrics,
+    fillAvailableHeight: Boolean,
     onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val haptics = rememberAppHaptics()
     val scope = rememberCoroutineScope()
     var isRefreshing by remember { mutableStateOf(false) }
 
-    val refreshRotation by animateFloatAsState(
+    val refreshRotationState = animateFloatAsState(
         targetValue = if (isRefreshing) 360f else 0f,
         animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
         label = "refresh-rotation",
@@ -281,7 +385,7 @@ private fun HeroDeviceCard(
     val isConnected = state.connection == AirPodsTransport.ConnectionState.Connected
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(32.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -289,7 +393,9 @@ private fun HeroDeviceCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier
+                .then(if (fillAvailableHeight) Modifier.fillMaxHeight() else Modifier)
+                .padding(metrics.homeHeroCardPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // Header Row: Device Name & Badges
@@ -330,45 +436,67 @@ private fun HeroDeviceCard(
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .size(22.dp)
-                            .rotate(refreshRotation),
+                            .graphicsLayer { rotationZ = refreshRotationState.value },
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(metrics.homeHeroGap))
 
-            // Animated AirPods Illustration + Audio Waveform
+            // AirPods Illustration + Event-Driven Audio Waveform (standby ripple when silent, full wave during playback)
             if (isConnected) {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (fillAvailableHeight) {
+                                Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 76.dp, max = 176.dp)
+                            } else {
+                                Modifier.height(metrics.homeIllustrationHeight)
+                            },
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
+                    val artHeight = maxHeight.coerceIn(72.dp, 168.dp)
+                    val artWidth = minOf(artHeight * 1.80f, maxWidth)
                     AirPodsIllustration(
                         tint = MaterialTheme.colorScheme.primary,
-                        pulsing = true,
+                        pulsing = isActive,
                         generation = state.capabilities.generation,
-                        modifier = Modifier.size(108.dp),
+                        modifier = Modifier.size(
+                            width = artWidth,
+                            height = artHeight,
+                        ),
+                        isAudioPlaying = isAudioPlaying,
+                        externalTimeSec = ambientTimeSec,
                     )
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(metrics.homeHeroGap * 0.75f))
 
                 AudioWaveformVisualizer(
-                    active = true,
-                    heightDp = 36.dp,
+                    mode = when {
+                        !isActive -> WaveformMode.OFF
+                        isAudioPlaying -> WaveformMode.ACTIVE
+                        else -> WaveformMode.STANDBY
+                    },
+                    heightDp = metrics.homeWaveformHeight,
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
                     modifier = Modifier.padding(horizontal = 12.dp),
+                    externalTimeSec = ambientTimeSec,
                 )
             } else {
                 AudioWaveformVisualizer(
-                    active = false,
-                    heightDp = 32.dp,
+                    mode = WaveformMode.OFF,
+                    heightDp = metrics.homeWaveformHeight,
                     color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
                     modifier = Modifier.padding(horizontal = 12.dp),
                 )
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(metrics.homeBatteryGap))
 
             // 3 Battery & Status Pillars: Left, Case, Right (Unified harmonious container)
             Row(
@@ -382,6 +510,7 @@ private fun HeroDeviceCard(
                     inEar = state.earDetection?.leftInEar,
                     isCase = false,
                     isConnected = isConnected,
+                    metrics = metrics,
                     modifier = Modifier.weight(1f),
                 )
 
@@ -391,6 +520,7 @@ private fun HeroDeviceCard(
                     battery = state.battery?.case,
                     isCase = true,
                     isConnected = isConnected,
+                    metrics = metrics,
                     modifier = Modifier.weight(1f),
                 )
 
@@ -401,6 +531,7 @@ private fun HeroDeviceCard(
                     inEar = state.earDetection?.rightInEar,
                     isCase = false,
                     isConnected = isConnected,
+                    metrics = metrics,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -418,6 +549,7 @@ private fun UnifiedBatteryPillar(
     icon: ImageVector,
     battery: BatteryComponentState?,
     isConnected: Boolean,
+    metrics: ResponsiveMetrics,
     modifier: Modifier = Modifier,
     inEar: Boolean? = null,
     isCase: Boolean = false,
@@ -425,7 +557,7 @@ private fun UnifiedBatteryPillar(
     val haptics = rememberAppHaptics()
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
+    val pressScaleState = animateFloatAsState(
         targetValue = if (isPressed) 0.94f else 1f,
         animationSpec = androidpodsSpatialSpec(),
         label = "pillar-press-$label",
@@ -443,8 +575,9 @@ private fun UnifiedBatteryPillar(
         modifier = modifier
             .alpha(if (isConnected) 1f else 0.55f)
             .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
+                val scale = pressScaleState.value
+                scaleX = scale
+                scaleY = scale
             }
             .clickable(
                 interactionSource = interactionSource,
@@ -459,26 +592,26 @@ private fun UnifiedBatteryPillar(
         ),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 14.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = metrics.homePillarVerticalPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // Unified top circular icon badge (same primaryContainer across Left, Case, Right!)
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(metrics.homePillarIconSize),
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier
-                        .padding(8.dp)
-                        .size(20.dp),
+                        .padding(metrics.homePillarIconSize * 0.22f)
+                        .size(metrics.homePillarIconSize * 0.56f),
                 )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(metrics.homePillarInnerGap * 0.8f))
 
             Text(
                 text = label,
@@ -527,7 +660,7 @@ private fun UnifiedBatteryPillar(
                 color = if (isStatusActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(metrics.homePillarInnerGap))
 
             // Bottom Action Pill
             val actionText = when {
@@ -560,28 +693,16 @@ private fun UnifiedBatteryPillar(
 }
 
 /**
- * Quick Action card for Automatic Media Pause with spring physics press.
+ * Quick Action card for Automatic Media Pause.
  */
 @Composable
 private fun AutoPauseCard(
     active: Boolean,
+    metrics: ResponsiveMetrics,
     onToggle: (Boolean) -> Unit,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.96f else 1f,
-        animationSpec = androidpodsSpatialSpec(),
-        label = "autopause-press-scale",
-    )
-
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            },
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -590,7 +711,7 @@ private fun AutoPauseCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp),
+                .padding(metrics.homeQuickCardPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -624,12 +745,13 @@ private fun AutoPauseCard(
  */
 @Composable
 private fun HeadGesturesQuickCard(
+    metrics: ResponsiveMetrics,
     onClick: () -> Unit,
 ) {
     val haptics = rememberAppHaptics()
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
+    val pressScaleState = animateFloatAsState(
         targetValue = if (isPressed) 0.96f else 1f,
         animationSpec = androidpodsSpatialSpec(),
         label = "headgestures-press-scale",
@@ -639,8 +761,9 @@ private fun HeadGesturesQuickCard(
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
+                val scale = pressScaleState.value
+                scaleX = scale
+                scaleY = scale
             }
             .clickable(
                 interactionSource = interactionSource,
@@ -657,7 +780,7 @@ private fun HeadGesturesQuickCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp),
+                .padding(metrics.homeQuickCardPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -718,12 +841,13 @@ private fun HeadGesturesQuickCard(
 @Composable
 private fun SpatialAudioQuickCard(
     state: AirPodsState,
+    metrics: ResponsiveMetrics,
     onClick: () -> Unit,
 ) {
     val haptics = rememberAppHaptics()
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
+    val pressScaleState = animateFloatAsState(
         targetValue = if (isPressed) 0.96f else 1f,
         animationSpec = androidpodsSpatialSpec(),
         label = "spatial-press-scale",
@@ -733,8 +857,9 @@ private fun SpatialAudioQuickCard(
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
+                val scale = pressScaleState.value
+                scaleX = scale
+                scaleY = scale
             }
             .clickable(
                 interactionSource = interactionSource,
@@ -751,7 +876,7 @@ private fun SpatialAudioQuickCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp),
+                .padding(metrics.homeQuickCardPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -813,6 +938,7 @@ private fun SpatialAudioQuickCard(
 private fun DisconnectedGuideCard(
     connection: AirPodsTransport.ConnectionState,
     onRetry: () -> Unit,
+    cardPadding: androidx.compose.ui.unit.Dp = 24.dp,
 ) {
     val haptics = rememberAppHaptics()
     val isFailed = connection is AirPodsTransport.ConnectionState.Failed
@@ -829,7 +955,7 @@ private fun DisconnectedGuideCard(
         ),
     ) {
         Column(
-            modifier = Modifier.padding(24.dp),
+            modifier = Modifier.padding(cardPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Surface(
@@ -893,7 +1019,11 @@ private fun DisconnectedGuideCard(
 }
 
 @Composable
-private fun ConnectionBadge(connection: AirPodsTransport.ConnectionState) {
+private fun ConnectionBadge(
+    connection: AirPodsTransport.ConnectionState,
+    isActive: Boolean = true,
+    externalTimeSec: androidx.compose.runtime.State<Float>? = null,
+) {
     val badgeColor by animateColorAsState(
         targetValue = when (connection) {
             AirPodsTransport.ConnectionState.Connected -> MaterialTheme.colorScheme.primaryContainer
@@ -913,20 +1043,27 @@ private fun ConnectionBadge(connection: AirPodsTransport.ConnectionState) {
 
     val reduceMotion = androidpodsReduceMotion()
     val isConnected = connection == AirPodsTransport.ConnectionState.Connected
-    val dotAlpha: androidx.compose.runtime.State<Float>?
-    if (isConnected && !reduceMotion) {
-        val pulseTransition = rememberInfiniteTransition(label = "badge-pulse")
-        dotAlpha = pulseTransition.animateFloat(
-            initialValue = 0.4f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1000, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "badge-dot-alpha",
-        )
-    } else {
-        dotAlpha = null
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val dotAlphaState = remember { mutableFloatStateOf(1f) }
+
+    LaunchedEffect(isConnected, isActive, reduceMotion, lifecycleOwner, externalTimeSec) {
+        if (externalTimeSec != null || !isConnected || !isActive || reduceMotion) {
+            dotAlphaState.floatValue = 1f
+            return@LaunchedEffect
+        }
+        val speedRadPerSec = (2.0 * PI / 2.2).toFloat()
+        var phase = 0f
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var lastNanos = System.nanoTime()
+            while (true) {
+                delay(33L)
+                val now = System.nanoTime()
+                val dtSec = ((now - lastNanos).coerceIn(0L, 100_000_000L)) / 1_000_000_000f
+                lastNanos = now
+                phase = (phase + dtSec * speedRadPerSec) % (2.0 * PI).toFloat()
+                dotAlphaState.floatValue = 0.7f + 0.3f * sin(phase)
+            }
+        }
     }
 
     Surface(
@@ -939,13 +1076,20 @@ private fun ConnectionBadge(connection: AirPodsTransport.ConnectionState) {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (isConnected) {
-                val primaryColor = MaterialTheme.colorScheme.primary
                 Surface(
                     shape = CircleShape,
-                    color = primaryColor,
+                    color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .size(7.dp)
-                        .graphicsLayer { alpha = dotAlpha?.value ?: 1f },
+                        .graphicsLayer {
+                            alpha = if (!isActive || reduceMotion) {
+                                1f
+                            } else if (externalTimeSec != null) {
+                                0.7f + 0.3f * sin(externalTimeSec.value * (2.0 * PI / 2.2).toFloat())
+                            } else {
+                                dotAlphaState.floatValue
+                            }
+                        },
                 ) {}
             }
             Text(

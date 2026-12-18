@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.androidpods.core.data
 
+import androidx.compose.runtime.Immutable
 import dev.androidpods.core.airpods.AirPodsCapabilities
 import dev.androidpods.core.airpods.BatteryState
 import dev.androidpods.core.airpods.EarDetectionState
@@ -9,6 +10,7 @@ import dev.androidpods.core.airpods.HoldDuration
 import dev.androidpods.core.airpods.PressSpeed
 import dev.androidpods.core.bluetooth.AirPodsTransport
 
+@Immutable
 data class HeadOrientation(
     val pitch: Float,
     val yaw: Float,
@@ -17,6 +19,7 @@ data class HeadOrientation(
 
 // The single authoritative state (PROJECT.md §10): Compose UI, widgets, Quick Settings and
 // notifications all derive from this, never from a feature-local copy.
+@Immutable
 data class AirPodsState(
     val connection: AirPodsTransport.ConnectionState,
     val capabilities: AirPodsCapabilities,

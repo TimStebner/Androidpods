@@ -7,19 +7,20 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.androidpods.app.R
+import dev.androidpods.core.airpods.AirPodsCapabilities
 import dev.androidpods.core.airpods.HoldDuration
 import dev.androidpods.core.airpods.HeadGesturesState
 import dev.androidpods.core.airpods.PressSpeed
@@ -60,7 +62,6 @@ import dev.androidpods.core.data.AirPodsState
 import dev.androidpods.core.data.AppSettingsRepositoryProvider
 import dev.androidpods.core.designsystem.AndroidpodsTheme
 import dev.androidpods.core.designsystem.androidpodsSpatialSpec
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -81,24 +82,44 @@ enum class ControlsSection {
     HEAD_GESTURES,
 }
 
+internal fun controlsSectionItemIndex(
+    section: ControlsSection,
+    capabilities: AirPodsCapabilities,
+): Int? = when (section) {
+    ControlsSection.EAR_DETECTION -> 1
+    ControlsSection.SPATIAL_MOTION -> if (capabilities.supportsHeadGestures) 3 else null
+    ControlsSection.FIND_MY -> if (capabilities.supportsEarbudChime) {
+        3 + if (capabilities.supportsHeadGestures) 1 else 0
+    } else {
+        null
+    }
+    ControlsSection.HEAD_GESTURES -> if (capabilities.supportsHeadGestures) {
+        4 + if (capabilities.supportsEarbudChime) 2 else 0
+    } else {
+        null
+    }
+}
+
 @Composable
 fun ControlsScreen(
     modifier: Modifier = Modifier,
+    isActive: Boolean = true,
     initialSection: ControlsSection? = null,
 ) {
+    val initialState = remember { AirPodsRepositoryProvider.state.value }
     val controlsState = remember {
         AirPodsRepositoryProvider.state.distinctUntilChanged { previous, next ->
             previous.hasSameControlsContentAs(next)
         }
     }
     val state by controlsState.collectAsStateWithLifecycle(
-        initialValue = AirPodsState.INITIAL,
+        initialValue = initialState,
     )
     val settings by AppSettingsRepositoryProvider.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val settingsRepo = AppSettingsRepositoryProvider.get(context)
+    val settingsRepo = remember(context) { AppSettingsRepositoryProvider.get(context) }
     val writeFailedMessage = stringResource(R.string.controls_write_failed)
 
     fun submitDeviceSetting(
@@ -161,6 +182,7 @@ fun ControlsScreen(
                 persist = { settingsRepo.setHoldDuration(duration) },
             )
         },
+        isActive = isActive,
         initialSection = initialSection,
         modifier = modifier,
     )
@@ -174,6 +196,7 @@ internal fun ControlsScreenContent(
     autoResumeEnabled: Boolean,
     onAutoResumeChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    isActive: Boolean = true,
     headGesturesEnabled: Boolean = true,
     onHeadGesturesChanged: (Boolean) -> Unit = {},
     pressSpeed: PressSpeed = PressSpeed.DEFAULT,
@@ -182,17 +205,13 @@ internal fun ControlsScreenContent(
     onHoldDurationChanged: (HoldDuration) -> Unit = {},
     initialSection: ControlsSection? = null,
 ) {
-    val scrollState = rememberScrollState()
-    val headGesturesRequester = remember { BringIntoViewRequester() }
-    val spatialRequester = remember { BringIntoViewRequester() }
+    val listState = rememberLazyListState()
 
-    LaunchedEffect(initialSection) {
-        if (initialSection != null) {
-            delay(150)
-            when (initialSection) {
-                ControlsSection.HEAD_GESTURES -> headGesturesRequester.bringIntoView()
-                ControlsSection.SPATIAL_MOTION -> spatialRequester.bringIntoView()
-                else -> {}
+    LaunchedEffect(initialSection, isActive) {
+        if (isActive && initialSection != null) {
+            val targetIndex = controlsSectionItemIndex(initialSection, state.capabilities)
+            if (targetIndex != null) {
+                listState.animateScrollToItem(targetIndex)
             }
         }
     }
@@ -204,156 +223,46 @@ internal fun ControlsScreenContent(
         hasCallPerms = dev.androidpods.core.bluetooth.hasCallPermissions(context)
         dev.androidpods.core.telecom.CallGestureManagerProvider.registerIfPossible()
     }
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .statusBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 16.dp)
-            .padding(bottom = 96.dp),
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 20.dp,
+            end = 20.dp,
+            top = statusBarTop + 16.dp,
+            bottom = 112.dp,
+        ),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        ExpressiveScreenHeader(
-            title = stringResource(R.string.controls_title),
-            subtitle = stringResource(R.string.controls_subtitle),
-            icon = Icons.Default.Tune,
-            iconBadgeColor = MaterialTheme.colorScheme.primaryContainer,
-            iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
+        item(key = "header") {
+            ExpressiveScreenHeader(
+                title = stringResource(R.string.controls_title),
+                subtitle = stringResource(R.string.controls_subtitle),
+                icon = Icons.Default.Tune,
+                iconBadgeColor = MaterialTheme.colorScheme.primaryContainer,
+                iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
 
         // Section 1: Ear Detection & Auto-Pause/Resume
-        Text(
-            text = stringResource(R.string.controls_ear_detection_header),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
-            color = MaterialTheme.colorScheme.primary,
-        )
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        ) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                // Auto-Pause
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
-                        Text(
-                            text = stringResource(R.string.controls_auto_pause_title),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Text(
-                            text = stringResource(R.string.controls_auto_pause_desc),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                    }
-                    Switch(
-                        checked = autoPauseEnabled,
-                        onCheckedChange = onAutoPauseChanged,
-                    )
-                }
-
-                // Auto-Resume
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
-                        Text(
-                            text = stringResource(R.string.controls_auto_resume_title),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Text(
-                            text = stringResource(R.string.controls_auto_resume_desc),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                    }
-                    Switch(
-                        checked = autoResumeEnabled,
-                        onCheckedChange = onAutoResumeChanged,
-                    )
-                }
-
-                if (state.connection is AirPodsTransport.ConnectionState.Connected && state.capabilities.supportsEarDetection) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(R.string.controls_current_sensor_state),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        val leftIn = state.earDetection?.leftInEar == true
-                        val rightIn = state.earDetection?.rightInEar == true
-                        SensorStatusPill(label = stringResource(R.string.home_battery_left), inEar = leftIn, modifier = Modifier.weight(1f))
-                        SensorStatusPill(label = stringResource(R.string.home_battery_right), inEar = rightIn, modifier = Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-
-        // Section: Spatial Audio & Head Motion Tracking (Milestone 7)
-        if (state.capabilities.supportsHeadGestures) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .bringIntoViewRequester(spatialRequester),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.spatial_motion_header),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-
-                dev.androidpods.feature.spatial.SpatialMotionCard()
-            }
-        }
-
-        // Section: Find My & Audio Chime (Milestone 7)
-        if (state.capabilities.supportsEarbudChime) {
+        item(key = "ear_detection_header") {
             Text(
-                text = stringResource(R.string.findmy_header),
-                style = MaterialTheme.typography.titleMedium,
+                text = stringResource(R.string.controls_ear_detection_header),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
                 color = MaterialTheme.colorScheme.primary,
             )
-
-            dev.androidpods.feature.findmy.FindMyCard(state = state)
         }
 
-        // Section 2: Head Gestures (AirPods 4 & AirPods Pro 2)
-        if (state.capabilities.supportsHeadGestures) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .bringIntoViewRequester(headGesturesRequester),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+        item(key = "ear_detection_card") {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.extraLarge,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
             ) {
-                Text(
-                    text = stringResource(R.string.controls_head_gestures_header),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.primary,
-                )
-
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.extraLarge,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                ) {
-                val supportsHeadGestures = state.capabilities.supportsHeadGestures
-                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    // Auto-Pause
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -361,52 +270,271 @@ internal fun ControlsScreenContent(
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
                             Text(
-                                text = stringResource(R.string.controls_head_gestures_title),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                text = stringResource(R.string.controls_auto_pause_title),
+                                style = MaterialTheme.typography.titleMedium,
                             )
                             Text(
-                                text = stringResource(
-                                    if (supportsHeadGestures) R.string.controls_head_gestures_desc else R.string.controls_head_gestures_unsupported,
-                                ),
+                                text = stringResource(R.string.controls_auto_pause_desc),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 4.dp),
                             )
                         }
                         Switch(
-                            checked = if (supportsHeadGestures) headGesturesEnabled else false,
-                            onCheckedChange = if (supportsHeadGestures) { enabled ->
-                                if (enabled && !hasCallPerms) {
-                                    callPermLauncher.launch(dev.androidpods.core.bluetooth.CALL_PERMISSIONS)
-                                }
-                                onHeadGesturesChanged(enabled)
-                            } else null,
-                            enabled = supportsHeadGestures,
+                            checked = autoPauseEnabled,
+                            onCheckedChange = onAutoPauseChanged,
                         )
                     }
 
-                    if (supportsHeadGestures && headGesturesEnabled) {
-                        if (!hasCallPerms) {
-                            Button(
-                                onClick = { callPermLauncher.launch(dev.androidpods.core.bluetooth.CALL_PERMISSIONS) },
+                    // Auto-Resume
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+                            Text(
+                                text = stringResource(R.string.controls_auto_resume_title),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(
+                                text = stringResource(R.string.controls_auto_resume_desc),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                        Switch(
+                            checked = autoResumeEnabled,
+                            onCheckedChange = onAutoResumeChanged,
+                        )
+                    }
+
+                    if (state.connection is AirPodsTransport.ConnectionState.Connected && state.capabilities.supportsEarDetection) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.controls_current_sensor_state),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            val leftIn = state.earDetection?.leftInEar == true
+                            val rightIn = state.earDetection?.rightInEar == true
+                            SensorStatusPill(label = stringResource(R.string.home_battery_left), inEar = leftIn, modifier = Modifier.weight(1f))
+                            SensorStatusPill(label = stringResource(R.string.home_battery_right), inEar = rightIn, modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+
+        // Section: Spatial Audio & Head Motion Tracking (Milestone 7)
+        if (state.capabilities.supportsHeadGestures) {
+            item(key = "spatial_section") {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.spatial_motion_header),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+
+                    dev.androidpods.feature.spatial.SpatialMotionCard(isActive = isActive)
+                }
+            }
+        }
+
+        // Section: Find My & Audio Chime (Milestone 7)
+        if (state.capabilities.supportsEarbudChime) {
+            item(key = "findmy_header") {
+                Text(
+                    text = stringResource(R.string.findmy_header),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+
+            item(key = "findmy_card") {
+                dev.androidpods.feature.findmy.FindMyCard(state = state, isActive = isActive)
+            }
+        }
+
+        // Section 2: Head Gestures (AirPods 4 & AirPods Pro 2)
+        if (state.capabilities.supportsHeadGestures) {
+            item(key = "head_gestures_section") {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.controls_head_gestures_header),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.extraLarge,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    ) {
+                        val supportsHeadGestures = state.capabilities.supportsHeadGestures
+                        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                ),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Text(stringResource(R.string.controls_head_gestures_grant_btn))
+                                Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+                                    Text(
+                                        text = stringResource(R.string.controls_head_gestures_title),
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            if (supportsHeadGestures) R.string.controls_head_gestures_desc else R.string.controls_head_gestures_unsupported,
+                                        ),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 4.dp),
+                                    )
+                                }
+                                Switch(
+                                    checked = if (supportsHeadGestures) headGesturesEnabled else false,
+                                    onCheckedChange = if (supportsHeadGestures) { enabled ->
+                                        if (enabled && !hasCallPerms) {
+                                            callPermLauncher.launch(dev.androidpods.core.bluetooth.CALL_PERMISSIONS)
+                                        }
+                                        onHeadGesturesChanged(enabled)
+                                    } else null,
+                                    enabled = supportsHeadGestures,
+                                )
                             }
-                        } else {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primaryContainer,
+
+                            if (supportsHeadGestures && headGesturesEnabled) {
+                                if (!hasCallPerms) {
+                                    Button(
+                                        onClick = { callPermLauncher.launch(dev.androidpods.core.bluetooth.CALL_PERMISSIONS) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = MaterialTheme.colorScheme.primary,
+                                        ),
+                                    ) {
+                                        Text(stringResource(R.string.controls_head_gestures_grant_btn))
+                                    }
+                                } else {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.controls_head_gestures_ready),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Section 3: Accessibility & Gesture Timing (Press Speed & Hold Duration)
+        if (state.capabilities.supportsPressSpeed) {
+            item(key = "timing_header") {
+                Text(
+                    text = stringResource(R.string.controls_timing_header),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+
+            item(key = "timing_card") {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                ) {
+                    Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                        // Press Speed
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = stringResource(R.string.controls_press_speed_title),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            )
+                            Text(
+                                text = stringResource(R.string.controls_press_speed_desc),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(
                                 modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text(
-                                    text = stringResource(R.string.controls_head_gestures_ready),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                SegmentOption(
+                                    label = stringResource(R.string.controls_press_speed_default),
+                                    selected = pressSpeed == PressSpeed.DEFAULT,
+                                    onClick = { onPressSpeedChanged(PressSpeed.DEFAULT) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                SegmentOption(
+                                    label = stringResource(R.string.controls_press_speed_slow),
+                                    selected = pressSpeed == PressSpeed.SLOW,
+                                    onClick = { onPressSpeedChanged(PressSpeed.SLOW) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                SegmentOption(
+                                    label = stringResource(R.string.controls_press_speed_slowest),
+                                    selected = pressSpeed == PressSpeed.SLOWEST,
+                                    onClick = { onPressSpeedChanged(PressSpeed.SLOWEST) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+
+                        // Press & Hold Duration
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = stringResource(R.string.controls_hold_duration_title),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            )
+                            Text(
+                                text = stringResource(R.string.controls_hold_duration_desc),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                SegmentOption(
+                                    label = stringResource(R.string.controls_hold_duration_default),
+                                    selected = holdDuration == HoldDuration.DEFAULT,
+                                    onClick = { onHoldDurationChanged(HoldDuration.DEFAULT) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                SegmentOption(
+                                    label = stringResource(R.string.controls_hold_duration_short),
+                                    selected = holdDuration == HoldDuration.SHORT,
+                                    onClick = { onHoldDurationChanged(HoldDuration.SHORT) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                SegmentOption(
+                                    label = stringResource(R.string.controls_hold_duration_long),
+                                    selected = holdDuration == HoldDuration.LONG,
+                                    onClick = { onHoldDurationChanged(HoldDuration.LONG) },
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
                         }
@@ -414,127 +542,37 @@ internal fun ControlsScreenContent(
                 }
             }
         }
-    }
 
-        // Section 3: Accessibility & Gesture Timing (Press Speed & Hold Duration)
-        if (state.capabilities.supportsPressSpeed) {
+        // Section 5: Device Information
+        item(key = "info_header") {
             Text(
-                text = stringResource(R.string.controls_timing_header),
+                text = stringResource(R.string.controls_info_header),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.primary,
             )
+        }
 
+        item(key = "info_card") {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.extraLarge,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
             ) {
-                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                    // Press Speed
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = stringResource(R.string.controls_press_speed_title),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        )
-                        Text(
-                            text = stringResource(R.string.controls_press_speed_desc),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            SegmentOption(
-                                label = stringResource(R.string.controls_press_speed_default),
-                                selected = pressSpeed == PressSpeed.DEFAULT,
-                                onClick = { onPressSpeedChanged(PressSpeed.DEFAULT) },
-                                modifier = Modifier.weight(1f),
-                            )
-                            SegmentOption(
-                                label = stringResource(R.string.controls_press_speed_slow),
-                                selected = pressSpeed == PressSpeed.SLOW,
-                                onClick = { onPressSpeedChanged(PressSpeed.SLOW) },
-                                modifier = Modifier.weight(1f),
-                            )
-                            SegmentOption(
-                                label = stringResource(R.string.controls_press_speed_slowest),
-                                selected = pressSpeed == PressSpeed.SLOWEST,
-                                onClick = { onPressSpeedChanged(PressSpeed.SLOWEST) },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-
-                    // Press & Hold Duration
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = stringResource(R.string.controls_hold_duration_title),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        )
-                        Text(
-                            text = stringResource(R.string.controls_hold_duration_desc),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            SegmentOption(
-                                label = stringResource(R.string.controls_hold_duration_default),
-                                selected = holdDuration == HoldDuration.DEFAULT,
-                                onClick = { onHoldDurationChanged(HoldDuration.DEFAULT) },
-                                modifier = Modifier.weight(1f),
-                            )
-                            SegmentOption(
-                                label = stringResource(R.string.controls_hold_duration_short),
-                                selected = holdDuration == HoldDuration.SHORT,
-                                onClick = { onHoldDurationChanged(HoldDuration.SHORT) },
-                                modifier = Modifier.weight(1f),
-                            )
-                            SegmentOption(
-                                label = stringResource(R.string.controls_hold_duration_long),
-                                selected = holdDuration == HoldDuration.LONG,
-                                onClick = { onHoldDurationChanged(HoldDuration.LONG) },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    InfoRow(
+                        label = stringResource(R.string.controls_model_label),
+                        value = state.capabilities.modelName,
+                    )
+                    InfoRow(
+                        label = stringResource(R.string.controls_transport_label),
+                        value = stringResource(R.string.controls_transport_tier_b),
+                    )
                 }
             }
         }
-
-        // Section 5: Device Information
-        Text(
-            text = stringResource(R.string.controls_info_header),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.primary,
-        )
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                InfoRow(
-                    label = stringResource(R.string.controls_model_label),
-                    value = state.capabilities.modelName,
-                )
-                InfoRow(
-                    label = stringResource(R.string.controls_transport_label),
-                    value = stringResource(R.string.controls_transport_tier_b),
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
     }
 }
 

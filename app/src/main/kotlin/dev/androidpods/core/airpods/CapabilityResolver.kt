@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.androidpods.core.airpods
 
+import androidx.compose.runtime.Immutable
+
 // Per-device feature flags (PROJECT.md §9): UI renders capabilities, it does not infer them.
 // Unknown model number = AirPodsCapabilities.UNKNOWN = nothing supported.
+@Immutable
 data class AirPodsCapabilities(
     val modelName: String,
     val supportsEarDetection: Boolean,

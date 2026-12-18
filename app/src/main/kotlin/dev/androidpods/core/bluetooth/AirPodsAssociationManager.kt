@@ -148,20 +148,21 @@ fun isBluetoothDeviceConnected(device: BluetoothDevice, context: Context): Boole
 // are already connected to Android Bluetooth when the app opens, this immediately connects the
 // L2CAP session without waiting for a re-pairing event.
 fun resumeObservingAssociatedDevices(context: Context, scope: CoroutineScope = CoroutineScope(Dispatchers.IO)) {
-    val manager = context.getSystemService<CompanionDeviceManager>() ?: return
-    val bluetoothManager = context.getSystemService<BluetoothManager>()
-    val adapter = bluetoothManager?.adapter
+    val appContext = context.applicationContext
+    scope.launch {
+        val manager = appContext.getSystemService<CompanionDeviceManager>() ?: return@launch
+        val bluetoothManager = appContext.getSystemService<BluetoothManager>()
+        val adapter = bluetoothManager?.adapter
 
-    manager.myAssociations.forEach { association ->
-        manager.observePresenceQuietly(association.id)
-        val mac = association.deviceMacAddress ?: return@forEach
-        val device = runCatching {
-            adapter?.getRemoteDevice(mac.toString().uppercase())
-        }.getOrNull() ?: return@forEach
+        manager.myAssociations.forEach { association ->
+            manager.observePresenceQuietly(association.id)
+            val mac = association.deviceMacAddress ?: return@forEach
+            val device = runCatching {
+                adapter?.getRemoteDevice(mac.toString().uppercase())
+            }.getOrNull() ?: return@forEach
 
-        if (isBluetoothDeviceConnected(device, context)) {
-            scope.launch {
-                AirPodsRepositoryProvider.repositoryFor(device, context).connect()
+            if (isBluetoothDeviceConnected(device, appContext)) {
+                AirPodsRepositoryProvider.repositoryFor(device, appContext).connect()
             }
         }
     }

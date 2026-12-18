@@ -1,34 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.androidpods.feature.navigation
 
-import androidx.compose.animation.AnimatedContent
+import android.content.Context
+import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
@@ -41,33 +36,42 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.androidpods.app.R
 import dev.androidpods.core.designsystem.StatusBarScrim
-import dev.androidpods.core.designsystem.androidpodsSpatialSpec
+import dev.androidpods.core.designsystem.androidpodsReduceMotion
 import dev.androidpods.feature.controls.ControlsScreen
+import dev.androidpods.feature.controls.ControlsSection
 import dev.androidpods.feature.home.HomeScreen
 import dev.androidpods.feature.settings.SettingsScreen
 import dev.androidpods.feature.widgets.WidgetsScreen
-
-import dev.androidpods.feature.controls.ControlsSection
-
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 
 enum class AppDestination(
     val labelRes: Int,
@@ -79,43 +83,109 @@ enum class AppDestination(
     SETTINGS(R.string.nav_settings, Icons.Default.Settings),
 }
 
+private fun audioPlaybackFlow(context: Context): Flow<Boolean> = callbackFlow {
+    val audioManager = context.applicationContext.getSystemService(AudioManager::class.java)
+    if (audioManager == null) {
+        trySend(false)
+        close()
+        return@callbackFlow
+    }
+    val callback = object : AudioManager.AudioPlaybackCallback() {
+        override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) {
+            trySend(audioManager.isMusicActive)
+        }
+    }
+    audioManager.registerAudioPlaybackCallback(callback, null)
+    trySend(audioManager.isMusicActive)
+    awaitClose {
+        audioManager.unregisterAudioPlaybackCallback(callback)
+    }
+}.distinctUntilChanged().flowOn(Dispatchers.Default)
+
 @Composable
 fun AppScaffold(modifier: Modifier = Modifier) {
     var currentDestination by remember { mutableStateOf(AppDestination.HOME) }
+    var visitedDestinations by remember { mutableStateOf(setOf(AppDestination.HOME)) }
     var controlsInitialSection by remember { mutableStateOf<ControlsSection?>(null) }
     val haptic = LocalHapticFeedback.current
+    val reduceMotion = androidpodsReduceMotion()
+    val context = LocalContext.current
+    val isAudioPlayingFlow = remember(context) { audioPlaybackFlow(context) }
+    val isAudioPlaying by isAudioPlayingFlow.collectAsStateWithLifecycle(initialValue = false)
 
     Surface(
         modifier = modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.surface,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // 1. Edge-to-Edge Animated Screen Content with Zero Jank Transition
-            AnimatedContent(
-                targetState = currentDestination,
-                transitionSpec = {
-                    fadeIn(animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing))
-                        .togetherWith(fadeOut(animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)))
-                },
-                label = "tab-screen-transition",
+            // 1. Retained Visited Top-Level Tabs: pure GPU alpha crossfade with zero recomposition on switch
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .clipToBounds(),
-            ) { destination ->
-                when (destination) {
-                    AppDestination.HOME -> HomeScreen(
-                        onNavigateToControls = { section ->
-                            controlsInitialSection = section
-                            currentDestination = AppDestination.CONTROLS
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    AppDestination.CONTROLS -> ControlsScreen(
-                        initialSection = controlsInitialSection,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    AppDestination.WIDGETS -> WidgetsScreen(modifier = Modifier.fillMaxSize())
-                    AppDestination.SETTINGS -> SettingsScreen(modifier = Modifier.fillMaxSize())
+            ) {
+                AppDestination.entries.forEach { destination ->
+                    if (destination in visitedDestinations) {
+                        key(destination) {
+                            val isSelected = destination == currentDestination
+                            val alphaState = animateFloatAsState(
+                                targetValue = if (isSelected) 1f else 0f,
+                                animationSpec = if (reduceMotion) {
+                                    snap()
+                                } else {
+                                    tween(
+                                        durationMillis = if (isSelected) 160 else 100,
+                                        easing = FastOutSlowInEasing,
+                                    )
+                                },
+                                label = "tab-alpha-$destination",
+                            )
+
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .zIndex(if (isSelected) 1f else 0f)
+                                    .graphicsLayer { alpha = alphaState.value }
+                                    .drawWithContent {
+                                        if (alphaState.value > 0f) {
+                                            drawContent()
+                                        }
+                                    }
+                                    .then(
+                                        if (isSelected) {
+                                            Modifier
+                                        } else {
+                                            Modifier.clearAndSetSemantics {}
+                                        },
+                                    ),
+                            ) {
+                                Surface(
+                                    modifier = Modifier.fillMaxSize(),
+                                    color = MaterialTheme.colorScheme.surface,
+                                ) {
+                                    when (destination) {
+                                        AppDestination.HOME -> HomeScreen(
+                                            isActive = isSelected,
+                                            isAudioPlaying = isAudioPlaying,
+                                            onNavigateToControls = { section ->
+                                                controlsInitialSection = section
+                                                visitedDestinations = visitedDestinations + AppDestination.CONTROLS
+                                                currentDestination = AppDestination.CONTROLS
+                                            },
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                        AppDestination.CONTROLS -> ControlsScreen(
+                                            isActive = isSelected,
+                                            initialSection = controlsInitialSection,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                        AppDestination.WIDGETS -> WidgetsScreen(modifier = Modifier.fillMaxSize())
+                                        AppDestination.SETTINGS -> SettingsScreen(modifier = Modifier.fillMaxSize())
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -133,6 +203,7 @@ fun AppScaffold(modifier: Modifier = Modifier) {
                     if (dest != currentDestination) {
                         haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         controlsInitialSection = null
+                        visitedDestinations = visitedDestinations + dest
                         currentDestination = dest
                     }
                 },
@@ -158,9 +229,7 @@ private fun FloatingNavigationPill(
         shadowElevation = 6.dp,
     ) {
         Row(
-            modifier = Modifier
-                .animateContentSize(animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing))
-                .padding(horizontal = 6.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -182,39 +251,48 @@ private fun FloatingNavPillItem(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val reduceMotion = androidpodsReduceMotion()
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val itemScale by androidx.compose.animation.core.animateFloatAsState(
+    val itemScaleState = animateFloatAsState(
         targetValue = if (isPressed) 0.92f else 1f,
-        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+        animationSpec = if (reduceMotion) snap() else tween(durationMillis = 150, easing = FastOutSlowInEasing),
         label = "nav-item-press-scale",
     )
 
-    val containerColor by animateColorAsState(
+    val containerColorState = animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+        animationSpec = if (reduceMotion) snap() else tween(durationMillis = 200, easing = FastOutSlowInEasing),
         label = "pill-container-color",
     )
     val contentColor by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+        animationSpec = if (reduceMotion) snap() else tween(durationMillis = 200, easing = FastOutSlowInEasing),
         label = "pill-content-color",
     )
+
+    val labelExpandSpec = if (reduceMotion) snap<IntSize>() else tween(durationMillis = 220, easing = FastOutSlowInEasing)
+    val labelFadeInSpec = if (reduceMotion) snap<Float>() else tween(durationMillis = 180, easing = FastOutSlowInEasing)
+    val labelFadeOutSpec = if (reduceMotion) snap<Float>() else tween(durationMillis = 100, easing = FastOutSlowInEasing)
 
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = containerColor,
+        color = Color.Transparent,
         contentColor = contentColor,
         interactionSource = interactionSource,
         modifier = Modifier.graphicsLayer {
-            scaleX = itemScale
-            scaleY = itemScale
+            val scale = itemScaleState.value
+            scaleX = scale
+            scaleY = scale
         },
     ) {
         Row(
             modifier = Modifier
-                .padding(horizontal = if (selected) 16.dp else 12.dp, vertical = 10.dp),
+                .drawBehind {
+                    drawRect(color = containerColorState.value)
+                }
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
@@ -226,10 +304,10 @@ private fun FloatingNavPillItem(
             )
             AnimatedVisibility(
                 visible = selected,
-                enter = fadeIn(animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)) +
-                    expandHorizontally(animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing), expandFrom = Alignment.Start),
-                exit = fadeOut(animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)) +
-                    shrinkHorizontally(animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Start),
+                enter = fadeIn(animationSpec = labelFadeInSpec) +
+                    expandHorizontally(animationSpec = labelExpandSpec, expandFrom = Alignment.Start),
+                exit = fadeOut(animationSpec = labelFadeOutSpec) +
+                    shrinkHorizontally(animationSpec = labelExpandSpec, shrinkTowards = Alignment.Start),
             ) {
                 Text(
                     text = stringResource(destination.labelRes),

@@ -12,20 +12,22 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Widgets
@@ -55,21 +57,28 @@ import dev.androidpods.core.airpods.BatteryChargeStatus
 import dev.androidpods.core.airpods.BatteryComponentState
 import dev.androidpods.core.airpods.BatteryState
 import dev.androidpods.core.data.AirPodsRepositoryProvider
-import dev.androidpods.core.data.AirPodsState
 import dev.androidpods.core.designsystem.AndroidpodsTheme
 import dev.androidpods.core.designsystem.ExpressiveScreenHeader
 import dev.androidpods.core.designsystem.androidpodsSpatialSpec
 import dev.androidpods.core.designsystem.rememberAppHaptics
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 @Composable
 fun WidgetsScreen(modifier: Modifier = Modifier) {
-    val state by AirPodsRepositoryProvider.state.collectAsStateWithLifecycle()
+    val initialBattery = remember { AirPodsRepositoryProvider.state.value.battery }
+    val batteryFlow = remember {
+        AirPodsRepositoryProvider.state
+            .map { it.battery }
+            .distinctUntilChanged()
+    }
+    val battery by batteryFlow.collectAsStateWithLifecycle(initialValue = initialBattery)
     val context = LocalContext.current
     val haptics = rememberAppHaptics()
     val unsupportedMessage = stringResource(R.string.widgets_pin_unsupported)
 
     WidgetsScreenContent(
-        state = state,
+        battery = battery,
         onPinWidget = {
             haptics.confirm()
             val appWidgetManager = AppWidgetManager.getInstance(context)
@@ -86,173 +95,184 @@ fun WidgetsScreen(modifier: Modifier = Modifier) {
 
 @Composable
 internal fun WidgetsScreenContent(
-    state: AirPodsState,
+    battery: BatteryState?,
     onPinWidget: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scrollState = rememberScrollState()
     val haptics = rememberAppHaptics()
 
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val previewPressScale by animateFloatAsState(
+    val previewPressScaleState = animateFloatAsState(
         targetValue = if (isPressed) 0.96f else 1f,
         animationSpec = androidpodsSpatialSpec(),
         label = "widget-preview-scale",
     )
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .statusBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 8.dp)
-            .padding(bottom = 96.dp),
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 20.dp,
+            end = 20.dp,
+            top = statusBarTop + 8.dp,
+            bottom = 112.dp,
+        ),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        ExpressiveScreenHeader(
-            title = stringResource(R.string.widgets_title),
-            subtitle = stringResource(R.string.widgets_subtitle),
-            icon = Icons.Default.Widgets,
-            iconBadgeColor = MaterialTheme.colorScheme.primaryContainer,
-            iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
+        item(key = "header") {
+            ExpressiveScreenHeader(
+                title = stringResource(R.string.widgets_title),
+                subtitle = stringResource(R.string.widgets_subtitle),
+                icon = Icons.Default.Widgets,
+                iconBadgeColor = MaterialTheme.colorScheme.primaryContainer,
+                iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
 
         // Section 1: Live Interactive Widget Preview (Material 3 Expressive Pill)
-        Text(
-            text = stringResource(R.string.widgets_preview_header),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
-            color = MaterialTheme.colorScheme.primary,
-        )
+        item(key = "preview_header") {
+            Text(
+                text = stringResource(R.string.widgets_preview_header),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
 
         // Pill Widget Preview with spring physics interaction
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(152.dp)
-                .graphicsLayer {
-                    scaleX = previewPressScale
-                    scaleY = previewPressScale
-                }
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                ) {
-                    haptics.tick()
-                },
-            shape = RoundedCornerShape(36.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            tonalElevation = 4.dp,
-            shadowElevation = 8.dp,
-        ) {
-            val battery = state.battery
-            if (battery != null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    WidgetBatteryCard(
-                        label = stringResource(R.string.home_battery_left),
-                        iconRes = R.drawable.ic_airpod_left,
-                        battery = battery.left,
-                        isCase = false,
+        item(key = "preview_card") {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(152.dp)
+                    .graphicsLayer {
+                        val scale = previewPressScaleState.value
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                    ) {
+                        haptics.tick()
+                    },
+                shape = RoundedCornerShape(36.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                tonalElevation = 4.dp,
+                shadowElevation = 8.dp,
+            ) {
+                if (battery != null) {
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                    )
-                    WidgetBatteryCard(
-                        label = stringResource(R.string.home_battery_case),
-                        iconRes = R.drawable.ic_airpods_case,
-                        battery = battery.case,
-                        isCase = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                    )
-                    WidgetBatteryCard(
-                        label = stringResource(R.string.home_battery_right),
-                        iconRes = R.drawable.ic_airpod_right,
-                        battery = battery.right,
-                        isCase = false,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                    )
-                }
-            } else {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_notification),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(34.dp),
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(R.string.widget_battery_no_data),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = stringResource(R.string.widgets_preview_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                            .fillMaxSize()
+                            .padding(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        WidgetBatteryCard(
+                            label = stringResource(R.string.home_battery_left),
+                            iconRes = R.drawable.ic_airpod_left,
+                            battery = battery.left,
+                            isCase = false,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                        )
+                        WidgetBatteryCard(
+                            label = stringResource(R.string.home_battery_case),
+                            iconRes = R.drawable.ic_airpods_case,
+                            battery = battery.case,
+                            isCase = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                        )
+                        WidgetBatteryCard(
+                            label = stringResource(R.string.home_battery_right),
+                            iconRes = R.drawable.ic_airpod_right,
+                            battery = battery.right,
+                            isCase = false,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                        )
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_notification),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(34.dp),
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.widget_battery_no_data),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(R.string.widgets_preview_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
 
         // Action Button: Pin Widget
-        Button(
-            onClick = onPinWidget,
-            modifier = Modifier.fillMaxWidth(),
-            shape = CircleShape,
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.TouchApp,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = stringResource(R.string.widgets_pin_button),
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                modifier = Modifier.padding(vertical = 4.dp),
-            )
-        }
-
-        // Section 2: Step-by-step Guide
-        Text(
-            text = stringResource(R.string.widgets_guide_header),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(top = 8.dp),
-        )
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+        item(key = "pin_button") {
+            Button(
+                onClick = onPinWidget,
+                modifier = Modifier.fillMaxWidth(),
+                shape = CircleShape,
             ) {
-                GuideStepRow(step = 1, text = stringResource(R.string.widgets_guide_step_1))
-                GuideStepRow(step = 2, text = stringResource(R.string.widgets_guide_step_2))
-                GuideStepRow(step = 3, text = stringResource(R.string.widgets_guide_step_3))
+                Icon(
+                    imageVector = Icons.Outlined.TouchApp,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.widgets_pin_button),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    modifier = Modifier.padding(vertical = 4.dp),
+                )
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        // Section 2: Step-by-step Guide
+        item(key = "guide_header") {
+            Text(
+                text = stringResource(R.string.widgets_guide_header),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+
+        item(key = "guide_card") {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.extraLarge,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    GuideStepRow(step = 1, text = stringResource(R.string.widgets_guide_step_1))
+                    GuideStepRow(step = 2, text = stringResource(R.string.widgets_guide_step_2))
+                    GuideStepRow(step = 3, text = stringResource(R.string.widgets_guide_step_3))
+                }
+            }
+        }
     }
 }
 
@@ -300,7 +320,7 @@ private fun WidgetBatteryCard(
 
     val cardInteractionSource = remember { MutableInteractionSource() }
     val isCardPressed by cardInteractionSource.collectIsPressedAsState()
-    val cardPressScale by animateFloatAsState(
+    val cardPressScaleState = animateFloatAsState(
         targetValue = if (isCardPressed) 0.93f else 1f,
         animationSpec = androidpodsSpatialSpec(),
         label = "card-press-$label",
@@ -327,8 +347,9 @@ private fun WidgetBatteryCard(
     Surface(
         modifier = modifier
             .graphicsLayer {
-                scaleX = cardPressScale
-                scaleY = cardPressScale
+                val scale = cardPressScaleState.value
+                scaleX = scale
+                scaleY = scale
             }
             .clickable(
                 interactionSource = cardInteractionSource,
@@ -383,12 +404,10 @@ private fun WidgetBatteryCard(
 private fun WidgetsScreenPreview() {
     AndroidpodsTheme {
         WidgetsScreenContent(
-            state = AirPodsState.INITIAL.copy(
-                battery = BatteryState(
-                    left = BatteryComponentState(94, BatteryChargeStatus.NOT_CHARGING),
-                    right = BatteryComponentState(86, BatteryChargeStatus.NOT_CHARGING),
-                    case = BatteryComponentState(0, BatteryChargeStatus.DISCONNECTED),
-                ),
+            battery = BatteryState(
+                left = BatteryComponentState(94, BatteryChargeStatus.NOT_CHARGING),
+                right = BatteryComponentState(86, BatteryChargeStatus.NOT_CHARGING),
+                case = BatteryComponentState(0, BatteryChargeStatus.DISCONNECTED),
             ),
             onPinWidget = {},
         )

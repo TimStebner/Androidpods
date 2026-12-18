@@ -51,24 +51,41 @@ fun ExpressiveScreenHeader(
     iconContentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
     badgeContent: (@Composable () -> Unit)? = null,
     trailingAction: (@Composable () -> Unit)? = null,
+    verticalPadding: Dp = 8.dp,
 ) {
     val haptics = rememberAppHaptics()
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.94f else 1f,
-        animationSpec = androidpodsSpatialSpec(),
-        label = "header-press-scale",
-    )
+    val hasClickableIconBadge = badgeContent == null && icon != null
+    val interactionSource: MutableInteractionSource?
+    val pressScaleState: androidx.compose.runtime.State<Float>?
+    if (hasClickableIconBadge) {
+        val source = remember { MutableInteractionSource() }
+        val isPressed by source.collectIsPressedAsState()
+        interactionSource = source
+        pressScaleState = animateFloatAsState(
+            targetValue = if (isPressed) 0.94f else 1f,
+            animationSpec = androidpodsSpatialSpec(),
+            label = "header-press-scale",
+        )
+    } else {
+        interactionSource = null
+        pressScaleState = null
+    }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 8.dp)
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            },
+            .padding(horizontal = 4.dp, vertical = verticalPadding)
+            .then(
+                if (pressScaleState != null) {
+                    Modifier.graphicsLayer {
+                        val scale = pressScaleState.value
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                } else {
+                    Modifier
+                },
+            ),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -80,7 +97,7 @@ fun ExpressiveScreenHeader(
                 Box(modifier = Modifier.padding(end = 14.dp)) {
                     badgeContent()
                 }
-            } else if (icon != null) {
+            } else if (icon != null && interactionSource != null) {
                 Surface(
                     shape = CircleShape,
                     color = iconBadgeColor,

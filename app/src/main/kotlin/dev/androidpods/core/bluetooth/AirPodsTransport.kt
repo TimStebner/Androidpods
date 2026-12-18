@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.androidpods.core.bluetooth
 
+import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -18,6 +19,7 @@ interface AirPodsTransport {
     suspend fun disconnect()
     suspend fun send(packet: ByteArray)
 
+    @Immutable
     sealed interface ConnectionState {
         data object Disconnected : ConnectionState
         data object Connecting : ConnectionState
